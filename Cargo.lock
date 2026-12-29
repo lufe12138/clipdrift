@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "clipdrift-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "getrandom 0.4.4",
  "png",
@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "clipdrift-crypto"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "clipdrift-platform-mac"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "block2",
  "clipdrift-core",
@@ -355,7 +355,7 @@ dependencies = [
 
 [[package]]
 name = "clipdrift-platform-win"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clipdrift-core",
  "png",
@@ -367,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "clipdrift-relay"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "clipdrift-core",
@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "clipdrift-transport"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "clipdrift-core",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "clipdrift-ui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clipdrift-core",
  "clipdrift-crypto",
@@ -415,7 +415,7 @@ dependencies = [
 
 [[package]]
 name = "clipdrift-updater"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -426,7 +426,7 @@ dependencies = [
 
 [[package]]
 name = "clipdriftd"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clipdrift-core",
  "clipdrift-crypto",

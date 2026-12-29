@@ -268,7 +268,7 @@ jobs:
               "version": app_version,
               "tag": tag_name,
               "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "notes": f"ClipDrift {tag_name}：新增按需远程安全更新（24 小时节流 + 自定义 HTTPS 镜像 + SHA-256 强校验）、跨平台一键干净卸载，并提供 Windows 安装器、macOS .dmg 与 Linux Relay 服务端完整发行包。",
+              "notes": f"ClipDrift {tag_name}：优化 macOS 后台守护空闲堆页主动回收并收紧菜单栏自动释放池，清晰化诊断内存口径，并精简界面文案聚焦产品自身体验。",
               "release_url": f"https://github.com/{repo}/releases/tag/{tag_name}",
               "windows_x86_64": {
                   "installer_url": f"{release_base}/ClipDrift-Setup-x86_64.exe",
