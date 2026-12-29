@@ -16,6 +16,20 @@
     }
   };
 
+  window.__clipdriftEvent = (ev) => {
+    if (!ev || typeof ev !== "object") return;
+    if (ev.event === "update_progress") {
+      state.updateProgress = {
+        stage: ev.stage || "downloading",
+        downloaded_bytes: ev.downloaded_bytes || 0,
+        total_bytes: ev.total_bytes || null,
+        percent: typeof ev.percent === "number" ? ev.percent : null,
+        message: ev.message || "正在处理更新...",
+      };
+      renderGeneralView();
+    }
+  };
+
   const hasNativeHost = Boolean(
     window.ipc && typeof window.ipc.postMessage === "function"
   );
@@ -38,10 +52,15 @@
   // 3) 测试或保存失败绝不清空用户输入，仅在保存成功后清空敏感密码/口令框。
   const state = {
     activeTab: "channel",
-    version: "0.2.0",
+    version: "0.3.0",
+    platform: "macos",
     systemDark: false,
     autostart: false,
     needsOnboarding: true,
+    defaultManifestUrl: "",
+    isInstalledMode: false,
+    uninstallMode: "portable",
+    appDataDirDisplay: "",
     selectedMode: "webdav",
     selectedAccent: "teal",
     config: null,
@@ -68,6 +87,11 @@
     securityFeedback: null,
     diagFeedback: null,
     generalFeedback: null,
+    updateFeedback: null,
+    uninstallFeedback: null,
+    updateResult: null,
+    updateProgress: null,
+    confirmingUninstall: false,
     logFilter: "all",
     busyAction: null,
     copySuccessFlash: false,
@@ -131,6 +155,15 @@
     $("#autostart-toggle").checked = Boolean(state.autostart);
     $("#theme-select").value = cfg.theme || "system";
     state.selectedAccent = cfg.accent || "teal";
+    hydrateUpdatePrefsForm();
+  }
+
+  function hydrateUpdatePrefsForm() {
+    const cfg = state.config;
+    if (!cfg) return;
+    const upd = cfg.updates || {};
+    $("#update-auto-check").checked = upd.auto_check !== false;
+    $("#update-manifest-url").value = upd.custom_manifest_url || "";
   }
 
   // ==================== Pure Visual Renderers (Never Overwrite Input Values) ====================
@@ -355,6 +388,98 @@
     });
     renderFeedbackBanner("#general-feedback", state.generalFeedback);
     $("#btn-save-general").disabled = state.busyAction !== null;
+
+    // 侧栏新版本角标（仅纯视觉状态）
+    const hasNewVer = Boolean(state.updateResult && state.updateResult.update_available);
+    $("#nav-update-pill").classList.toggle("hidden", !hasNewVer);
+
+    // 软件更新状态展示（绝不覆写用户输入框值）
+    $("#update-current-ver").textContent = `v${state.version}`;
+    const lastSec =
+      state.config && state.config.updates ? state.config.updates.last_check_unix_secs : 0;
+    $("#update-last-checked").textContent = lastSec
+      ? `上次检查：${formatUnixDateTime(lastSec)} · 仅在打开设置中心时按需联网`
+      : "仅在打开此设置窗口时按需检查，关闭窗口零后台联网。";
+
+    const btnCheck = $("#btn-check-update");
+    const btnInstall = $("#btn-install-update");
+    btnCheck.disabled = state.busyAction !== null;
+    btnCheck.textContent =
+      state.busyAction === "check_update" ? "正在检查..." : "检查更新";
+
+    const detailEl = $("#update-detail-panel");
+    if (hasNewVer) {
+      const r = state.updateResult;
+      detailEl.classList.remove("hidden");
+      $("#update-new-tag").textContent = `发现新版 ${r.tag || `v${r.latest_version}`}`;
+      const sizeText = r.installer_size_bytes ? formatBytes(r.installer_size_bytes) : "未知大小";
+      const shaShort = r.installer_sha256 ? r.installer_sha256.slice(0, 12) : "--";
+      $("#update-size-sha").textContent = `${sizeText} · SHA-256 ${shaShort}…`;
+      $("#update-notes").textContent =
+        r.notes && r.notes.trim()
+          ? r.notes.trim()
+          : "已通过官方清单验证安装包签名指纹，点击右上角即可安全下载并校验安装。";
+
+      btnInstall.classList.remove("hidden");
+      btnInstall.disabled = state.busyAction !== null;
+      btnInstall.textContent =
+        state.busyAction === "install_update"
+          ? "正在下载校验..."
+          : state.platform === "macos"
+            ? `下载并打开 DMG (v${r.latest_version})`
+            : `下载并安装 v${r.latest_version}`;
+    } else {
+      detailEl.classList.add("hidden");
+      btnInstall.classList.add("hidden");
+    }
+
+    const progWrap = $("#update-progress-wrap");
+    if (state.updateProgress) {
+      progWrap.classList.remove("hidden");
+      const p = state.updateProgress;
+      const pct = typeof p.percent === "number" ? p.percent : 0;
+      $("#update-progress-msg").textContent = p.message;
+      $("#update-progress-pct").textContent =
+        typeof p.percent === "number"
+          ? `${pct}%`
+          : formatBytes(p.downloaded_bytes || 0);
+      const clampedPct = Math.max(0, Math.min(100, pct));
+      $("#update-progress-fill").style.width = `${Math.max(4, clampedPct)}%`;
+      const track = progWrap.querySelector(".progress-track");
+      if (track) track.setAttribute("aria-valuenow", String(clampedPct));
+    } else {
+      progWrap.classList.add("hidden");
+    }
+
+    $("#btn-save-update-prefs").disabled = state.busyAction !== null;
+    renderFeedbackBanner("#update-feedback", state.updateFeedback);
+
+    // 干净卸载文案与二次确认条
+    const modeDescEl = $("#uninstall-mode-desc");
+    const dataRowEl = $("#uninstall-data-row");
+    if (state.uninstallMode === "macos_app_bundle") {
+      modeDescEl.textContent =
+        "将优雅停止后台守护、移除 LaunchAgents 开机自启、清除系统钥匙串中全部 3 项凭据，并将 ClipDrift.app 安全移入废纸篓。";
+      dataRowEl.classList.remove("hidden");
+    } else if (state.uninstallMode === "windows_installer") {
+      modeDescEl.textContent =
+        "将先停止后台守护进程，再自动启动 Windows 标准卸载向导（可在向导中选择是否保留本地配置与日志）。";
+      dataRowEl.classList.add("hidden");
+    } else {
+      modeDescEl.textContent =
+        "当前为绿色便携运行模式：将停止后台守护、移除开机自启并清除系统凭据，随后打开程序所在目录便于直接删除。";
+      dataRowEl.classList.remove("hidden");
+    }
+    $("#uninstall-data-path").textContent = state.appDataDirDisplay
+      ? `数据目录：${state.appDataDirDisplay}（包含配置、单实例锁与 logs/ 滚动日志）`
+      : "将清理本地配置与 logs/ 滚动日志。";
+
+    $("#btn-uninstall-trigger").disabled = state.busyAction !== null;
+    $("#uninstall-confirm-bar").classList.toggle("hidden", !state.confirmingUninstall);
+    $("#btn-uninstall-confirm").disabled = state.busyAction !== null;
+    $("#btn-uninstall-confirm").textContent =
+      state.busyAction === "uninstall" ? "正在卸载..." : "确认卸载";
+    renderFeedbackBanner("#uninstall-feedback", state.uninstallFeedback);
   }
 
   function renderFeedbackBanner(selector, fb) {
@@ -371,9 +496,14 @@
   // ==================== Actions & Event Handlers ====================
   function applyBootstrapPayload(data, shouldHydrateForms) {
     state.version = data.version || state.version;
+    state.platform = data.platform || state.platform;
     state.systemDark = Boolean(data.system_dark);
     state.autostart = Boolean(data.autostart);
     state.needsOnboarding = Boolean(data.needs_onboarding);
+    state.defaultManifestUrl = data.default_manifest_url || state.defaultManifestUrl;
+    state.isInstalledMode = Boolean(data.is_installed_mode);
+    state.uninstallMode = data.uninstall_mode || state.uninstallMode;
+    state.appDataDirDisplay = data.app_data_dir_display || state.appDataDirDisplay;
     state.config = data.config;
     state.credentials = data.credentials;
     state.diagnostics = data.diagnostics;
@@ -587,6 +717,98 @@
       }
     });
 
+    // 软件更新与镜像偏好
+    $("#btn-check-update").addEventListener("click", () => {
+      runCheckUpdate(false);
+    });
+
+    $("#btn-save-update-prefs").addEventListener("click", async () => {
+      state.busyAction = "save_update_prefs";
+      state.updateFeedback = null;
+      renderGeneralView();
+      try {
+        const data = await invoke("save_update_prefs", {
+          auto_check: $("#update-auto-check").checked,
+          custom_manifest_url: $("#update-manifest-url").value,
+        });
+        state.config = data.config;
+        hydrateUpdatePrefsForm();
+        state.updateFeedback = { ok: true, text: "远程更新设置已保存生效。" };
+      } catch (err) {
+        // 校验失败绝不清空用户输入的镜像地址
+        state.updateFeedback = { ok: false, text: `保存更新设置失败：${err.message}` };
+      } finally {
+        state.busyAction = null;
+        renderGeneralView();
+      }
+    });
+
+    $("#btn-install-update").addEventListener("click", async () => {
+      const r = state.updateResult;
+      if (!r || !r.update_available) return;
+      state.busyAction = "install_update";
+      state.updateFeedback = null;
+      state.updateProgress = {
+        stage: "downloading",
+        downloaded_bytes: 0,
+        total_bytes: r.installer_size_bytes || null,
+        percent: 0,
+        message: "正在准备下载并流式核验 SHA-256 指纹...",
+      };
+      renderGeneralView();
+      try {
+        const res = await invoke("install_update", {
+          installer_url: r.installer_url,
+          expected_sha256: r.installer_sha256,
+          version: r.latest_version,
+          silent: Boolean(state.isInstalledMode),
+        });
+        state.updateFeedback = {
+          ok: true,
+          text: res.message || "已完成 SHA-256 核验并启动安装程序。",
+        };
+      } catch (err) {
+        state.updateProgress = null;
+        state.updateFeedback = { ok: false, text: `下载或校验更新失败：${err.message}` };
+      } finally {
+        state.busyAction = null;
+        renderGeneralView();
+      }
+    });
+
+    // 干净卸载二次确认
+    $("#btn-uninstall-trigger").addEventListener("click", () => {
+      state.confirmingUninstall = !state.confirmingUninstall;
+      state.uninstallFeedback = null;
+      renderGeneralView();
+    });
+
+    $("#btn-uninstall-cancel").addEventListener("click", () => {
+      state.confirmingUninstall = false;
+      renderGeneralView();
+    });
+
+    $("#btn-uninstall-confirm").addEventListener("click", async () => {
+      state.busyAction = "uninstall";
+      state.uninstallFeedback = null;
+      renderGeneralView();
+      try {
+        const res = await invoke("perform_uninstall", {
+          remove_user_data: Boolean($("#uninstall-remove-data").checked),
+        });
+        state.confirmingUninstall = false;
+        state.uninstallFeedback = {
+          ok: true,
+          text: res.message || "已完成卸载清理，窗口即将关闭...",
+        };
+      } catch (err) {
+        state.uninstallFeedback = { ok: false, text: `卸载未完成：${err.message}` };
+      } finally {
+        state.busyAction = null;
+        renderGeneralView();
+      }
+    });
+
     // 顶栏守护控制动作
     $("#btn-start-daemon").addEventListener("click", async () => {
       try {
@@ -716,11 +938,60 @@
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
 
+  async function runCheckUpdate(silentAuto) {
+    if (!silentAuto) {
+      state.busyAction = "check_update";
+      state.updateFeedback = null;
+      state.updateProgress = null;
+      renderGeneralView();
+    }
+    try {
+      const manifestInput = silentAuto ? "" : $("#update-manifest-url").value;
+      const res = await invoke("check_update", { manifest_url: manifestInput });
+      state.updateResult = res.result || null;
+      if (state.config) {
+        state.config.updates = state.config.updates || {};
+        if (res.last_check_unix_secs) {
+          state.config.updates.last_check_unix_secs = res.last_check_unix_secs;
+        }
+      }
+      if (!silentAuto && state.updateResult) {
+        if (state.updateResult.update_available) {
+          state.updateFeedback = {
+            ok: true,
+            text: `发现新版本 v${state.updateResult.latest_version}（已读取官方 SHA-256 指纹），点击右上角即可安全下载安装。`,
+          };
+        } else {
+          state.updateFeedback = {
+            ok: true,
+            text: `当前已是最新版本（v${state.updateResult.current_version}）。`,
+          };
+        }
+      }
+    } catch (err) {
+      if (!silentAuto) {
+        state.updateFeedback = { ok: false, text: `检查更新失败：${err.message}` };
+      }
+    } finally {
+      if (!silentAuto) {
+        state.busyAction = null;
+      }
+      renderGeneralView();
+    }
+  }
+
   function formatTimeHms(tsMs) {
     if (!tsMs) return "--:--:--";
     const d = new Date(tsMs);
     const pad = (n) => String(n).padStart(2, "0");
     return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function formatUnixDateTime(unixSecs) {
+    if (!unixSecs) return "尚未检查";
+    const d = new Date(unixSecs * 1000);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function escapeHtml(str) {
@@ -736,7 +1007,7 @@
     const mockReport = [
       "### ClipDrift 脱敏诊断快照",
       "",
-      "- **版本 / 平台**：`v0.2.0` (`macos/aarch64`)",
+      "- **版本 / 平台**：`v0.3.0` (`macos/aarch64`)",
       "- **后台守护状态**：在线 (`PID 4821` · `Relay 实时在线` · 常驻内存 `3.12 MiB`)",
       "- **同步模式**：`Relay`（端点：`https://relay.lan.internal:8443`，轮询/心跳：`30s`）",
       "- **端到端加密口令**：已就绪（核对短指纹：`A7F3-9C12`）",
@@ -745,15 +1016,21 @@
 
     if (action === "bootstrap") {
       return Promise.resolve({
-        version: "0.2.0",
+        version: "0.3.0",
         platform: "macos",
         arch: "aarch64",
         initial_tab: "channel",
         system_dark: false,
         autostart: true,
         needs_onboarding: false,
+        default_manifest_url:
+          "https://github.com/lufe12138/clipdrift/releases/latest/download/latest.json",
+        is_installed_mode: true,
+        uninstall_mode: "macos_app_bundle",
+        app_data_dir_display: "~/Library/Application Support/ClipDrift",
+        auto_check_due: false,
         config: {
-          version: 2,
+          version: 3,
           device_id: "dev-8f3c1a2e4b907d112233445566778899",
           device_name: "Lufe-MacBook",
           mode: "relay",
@@ -777,6 +1054,11 @@
             excluded_apps: ["com.1password.1password", "KeePassXC.exe"],
           },
           kdf_salt_b64: "q83vAAAAAAAAAAAAAAAAAA==",
+          updates: {
+            auto_check: true,
+            custom_manifest_url: "",
+            last_check_unix_secs: Math.floor(Date.now() / 1000) - 3600,
+          },
         },
         credentials: {
           has_passphrase: true,
@@ -787,7 +1069,7 @@
         diagnostics: {
           daemon_online: true,
           daemon: {
-            version: "0.2.0",
+            version: "0.3.0",
             pid: 4821,
             mode: "relay",
             health: "connected",
@@ -822,7 +1104,7 @@
           log_lines: [
             "[2026-12-29 08:52:10] [INFO] [clipdriftd] Relay 长连接已建立",
             "[2026-12-29 08:51:04] [INFO] [clipdriftd] 检测到系统敏感标记（org.nspasteboard.ConcealedType），已跳过上传",
-            "[2026-12-29 08:50:00] [INFO] [clipdriftd] 后台守护启动 v0.2.0 (macos/aarch64, mode=Relay)",
+            "[2026-12-29 08:50:00] [INFO] [clipdriftd] 后台守护启动 v0.3.0 (macos/aarch64, mode=Relay)",
           ],
           report_markdown: mockReport,
         },
@@ -837,11 +1119,48 @@
     if (action === "test_connection") {
       return Promise.resolve({ message: "浏览器预览模拟：通道鉴权正常（HTTP 200）" });
     }
+    if (action === "check_update") {
+      return Promise.resolve({
+        last_check_unix_secs: Math.floor(Date.now() / 1000),
+        result: {
+          current_version: state.version,
+          latest_version: "0.3.1",
+          tag: "v0.3.1",
+          update_available: true,
+          published_at: "2026-12-29T10:00:00Z",
+          notes: "示例发布说明：优化 WebDAV 限流退避提示，并支持 SHA-256 强校验升级。",
+          release_url: "https://github.com/lufe12138/clipdrift/releases/tag/v0.3.1",
+          installer_url: "https://github.com/lufe12138/clipdrift/releases/download/v0.3.1/ClipDrift-macos-arm64.dmg",
+          installer_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          installer_size_bytes: 2450000,
+          is_installed_mode: true,
+          manifest_url: state.defaultManifestUrl,
+        },
+      });
+    }
+    if (action === "save_update_prefs") {
+      return Promise.resolve({
+        ...state,
+        config: {
+          ...state.config,
+          updates: {
+            ...(state.config.updates || {}),
+            auto_check: Boolean(payload.auto_check),
+            custom_manifest_url: payload.custom_manifest_url || "",
+          },
+        },
+      });
+    }
     return Promise.resolve({
       version: state.version,
+      platform: state.platform,
       system_dark: state.systemDark,
       autostart: payload.autostart ?? state.autostart,
       needs_onboarding: false,
+      default_manifest_url: state.defaultManifestUrl,
+      is_installed_mode: state.isInstalledMode,
+      uninstall_mode: state.uninstallMode,
+      app_data_dir_display: state.appDataDirDisplay,
       config: {
         ...state.config,
         mode: payload.mode || state.config.mode,
@@ -862,6 +1181,12 @@
         state.activeTab = data.initial_tab;
       }
       applyBootstrapPayload(data, true);
+      // 仅当距上次检查满 24 小时且开启自动检查时，异步按需静默检查一次更新（不阻塞首屏）
+      if (data.auto_check_due) {
+        setTimeout(() => {
+          runCheckUpdate(true);
+        }, 600);
+      }
     } catch (err) {
       state.channelFeedback = {
         ok: false,

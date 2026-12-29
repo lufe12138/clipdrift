@@ -4,6 +4,7 @@ members = [
     "crates/clipdrift-core",
     "crates/clipdrift-crypto",
     "crates/clipdrift-transport",
+    "crates/clipdrift-updater",
     "crates/clipdrift-platform-win",
     "crates/clipdrift-platform-mac",
     "apps/clipdrift-relay",
@@ -12,16 +13,17 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.92"
 license-file = "LICENSE"
-repository = "https://github.com/lufe/clipdrift"
+repository = "https://github.com/lufe12138/clipdrift"
 
 [workspace.dependencies]
 clipdrift-core = { path = "crates/clipdrift-core" }
 clipdrift-crypto = { path = "crates/clipdrift-crypto" }
 clipdrift-transport = { path = "crates/clipdrift-transport" }
+clipdrift-updater = { path = "crates/clipdrift-updater" }
 clipdrift-platform-win = { path = "crates/clipdrift-platform-win" }
 clipdrift-platform-mac = { path = "crates/clipdrift-platform-mac" }
 

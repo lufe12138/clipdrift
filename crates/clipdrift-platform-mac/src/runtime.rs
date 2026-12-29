@@ -267,6 +267,34 @@ pub fn open_folder_in_file_manager(dir: &Path) -> Result<(), PlatformError> {
     Ok(())
 }
 
+/// 通过 macOS 原生 `NSFileManager::trashItemAtURL` 将指定文件或 `.app` 应用包安全移入废纸篓（免 Finder 自动化权限，可随时从废纸篓恢复）。
+pub fn move_path_to_trash(path: &Path) -> Result<(), PlatformError> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{NSFileManager, NSString, NSURL};
+
+        let path_str = NSString::from_str(&path.to_string_lossy());
+        let url = NSURL::fileURLWithPath(&path_str);
+        let fm = NSFileManager::defaultManager();
+        fm.trashItemAtURL_resultingItemURL_error(&url, None)
+            .map_err(|err| {
+                PlatformError::System(format!(
+                    "将 {} 移入废纸篓失败：{}",
+                    path.display(),
+                    err.localizedDescription()
+                ))
+            })
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        Err(PlatformError::System(
+            "移入废纸篓接口仅在 macOS 上可用".to_owned(),
+        ))
+    }
+}
+
 /// 当守护进程退出时，顺手关闭打开中的兄弟设置窗口 `clipdrift-ui`。
 pub fn close_sibling_ui_windows() {
     #[cfg(target_os = "macos")]

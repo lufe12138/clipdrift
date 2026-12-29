@@ -8,7 +8,7 @@ use crate::CoreError;
 use crate::id::generate_device_id;
 use crate::privacy::PrivacyPolicy;
 
-pub const CONFIG_SCHEMA_VERSION: u32 = 2;
+pub const CONFIG_SCHEMA_VERSION: u32 = 3;
 pub const DEFAULT_WEBDAV_POLL_INTERVAL_SECS: u64 = 5;
 pub const DEFAULT_RELAY_ROOM: &str = "main";
 pub const DEFAULT_RELAY_HEARTBEAT_SECS: u64 = 30;
@@ -98,6 +98,34 @@ impl Default for RelayConfig {
     }
 }
 
+/// 按需远程更新配置（严格仅由 `clipdrift-ui` 使用；常驻守护 `clipdriftd` 绝不联网检查更新）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateConfig {
+    /// 打开设置中心时最多每 24 小时静默检查一次更新（默认开启）。
+    #[serde(default = "default_auto_check_updates")]
+    pub auto_check: bool,
+    /// 可选自定义更新清单 HTTPS 镜像地址（留空使用官方 GitHub Releases `latest.json`）。
+    #[serde(default)]
+    pub custom_manifest_url: String,
+    /// 最近一次自动/手动检查更新的 Unix 秒级时间戳（用于 24 小时节流）。
+    #[serde(default)]
+    pub last_check_unix_secs: u64,
+}
+
+fn default_auto_check_updates() -> bool {
+    true
+}
+
+impl Default for UpdateConfig {
+    fn default() -> Self {
+        Self {
+            auto_check: true,
+            custom_manifest_url: String::new(),
+            last_check_unix_secs: 0,
+        }
+    }
+}
+
 /// ClipDrift 持久化配置（仅含非敏感配置；所有新增字段强制带 `#[serde(default)]` 向后兼容）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppConfig {
@@ -127,6 +155,9 @@ pub struct AppConfig {
     /// 本机最近一次使用的 Argon2id 盐值（非敏感公开元数据，仅用于首次启动快速生成一致信封）。
     #[serde(default)]
     pub kdf_salt_b64: Option<String>,
+    /// 按需远程更新偏好设置（阶段三新增，兼容老配置文件自动补默认值）。
+    #[serde(default)]
+    pub updates: UpdateConfig,
 }
 
 fn default_schema_version() -> u32 {
@@ -164,6 +195,7 @@ impl Default for AppConfig {
             relay: RelayConfig::default(),
             privacy: PrivacyPolicy::default(),
             kdf_salt_b64: None,
+            updates: UpdateConfig::default(),
         }
     }
 }
@@ -315,6 +347,30 @@ mod tests {
         assert_eq!(cfg.webdav.poll_interval_secs, DEFAULT_WEBDAV_POLL_INTERVAL_SECS);
         assert_eq!(cfg.relay.room_id, DEFAULT_RELAY_ROOM);
         assert!(!cfg.paused);
+        assert!(cfg.updates.auto_check);
+        assert_eq!(cfg.updates.custom_manifest_url, "");
+        assert_eq!(cfg.updates.last_check_unix_secs, 0);
+    }
+
+    #[test]
+    fn deserializes_v2_legacy_config_with_v3_update_defaults() {
+        let v2 = r#"{
+            "version": 2,
+            "device_id": "dev-v2",
+            "device_name": "Old-PC",
+            "mode": "webdav",
+            "theme": "dark",
+            "accent": "blue",
+            "pause_hotkey": "CmdOrCtrl+Shift+P"
+        }"#;
+        let cfg: AppConfig = serde_json::from_str(v2).expect("parse v2 config");
+        assert_eq!(cfg.device_id, "dev-v2");
+        assert_eq!(cfg.device_name, "Old-PC");
+        assert_eq!(cfg.theme, ThemeMode::Dark);
+        assert_eq!(cfg.accent, AccentColor::Blue);
+        assert!(cfg.updates.auto_check);
+        assert_eq!(cfg.updates.custom_manifest_url, "");
+        assert_eq!(cfg.updates.last_check_unix_secs, 0);
     }
 
     #[test]

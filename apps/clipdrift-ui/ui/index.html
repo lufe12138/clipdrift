@@ -46,7 +46,7 @@
         <div class="brand-meta">
           <div class="brand-title-row">
             <span class="brand-name">ClipDrift</span>
-            <span id="app-version" class="version-pill">v0.2.0</span>
+            <span id="app-version" class="version-pill">v0.3.0</span>
           </div>
           <span class="brand-sub">最新一条 · 加密漂移</span>
         </div>
@@ -68,6 +68,7 @@
         <button type="button" class="nav-item" data-tab="general" role="tab" aria-selected="false">
           <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.6"/><path d="M10 3.2v1.6m0 10.4v1.6M3.2 10h1.6m10.4 0h1.6m-11.8-4.8 1.15 1.15m7.7 7.7 1.15 1.15m0-10-1.15 1.15m-7.7 7.7L5 14.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           <span>通用设置</span>
+          <span id="nav-update-pill" class="nav-update-pill hidden">新版</span>
         </button>
       </nav>
 
@@ -383,8 +384,8 @@
         <section id="view-general" class="tab-view hidden" role="tabpanel">
           <div class="section-header">
             <div>
-              <h1 class="page-title">通用与外观</h1>
-              <p class="page-desc">定制本机识别名称、开机静默自启以及设置中心与 Windows 托盘浮窗的外观主题。</p>
+              <h1 class="page-title">通用、更新与维护</h1>
+              <p class="page-desc">定制本机识别名、开机静默自启与主题外观，并按需执行安全远程更新或干净卸载。</p>
             </div>
           </div>
 
@@ -434,12 +435,98 @@
                 </div>
               </div>
             </div>
+
+            <div id="general-feedback" class="feedback-banner hidden" role="status"></div>
+
+            <div class="action-bar">
+              <button type="button" id="btn-save-general" class="btn btn-primary">保存通用设置</button>
+            </div>
           </div>
 
-          <div id="general-feedback" class="feedback-banner hidden" role="status"></div>
+          <!-- 软件更新（通用页唯一聚焦面块：按需 HTTPS + SHA-256 强校验，关窗零后台联网） -->
+          <div class="focus-block form-stack">
+            <div class="update-header-row">
+              <div class="update-title-group">
+                <div class="update-title-line">
+                  <span class="block-title">软件更新（按需 · SHA-256 强校验）</span>
+                  <span id="update-current-ver" class="mono-badge">v0.3.0</span>
+                </div>
+                <span id="update-last-checked" class="block-sub">仅在打开此设置窗口时按需检查，关闭窗口零后台联网。</span>
+              </div>
+              <div class="update-btn-row">
+                <button type="button" id="btn-check-update" class="btn btn-secondary">检查更新</button>
+                <button type="button" id="btn-install-update" class="btn btn-primary hidden">下载并安装</button>
+              </div>
+            </div>
 
-          <div class="action-bar">
-            <button type="button" id="btn-save-general" class="btn btn-primary">保存通用设置</button>
+            <!-- 发现新版本详情区 -->
+            <div id="update-detail-panel" class="update-detail hidden">
+              <div class="update-detail-meta">
+                <span id="update-new-tag" class="saved-badge">发现新版</span>
+                <span id="update-size-sha" class="muted-note mono-inline"></span>
+              </div>
+              <p id="update-notes" class="update-notes"></p>
+            </div>
+
+            <!-- 下载与 SHA-256 校验实时进度条 -->
+            <div id="update-progress-wrap" class="progress-wrap hidden">
+              <div class="progress-head">
+                <span id="update-progress-msg" class="progress-msg">正在下载安装包...</span>
+                <span id="update-progress-pct" class="mono-inline">0%</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div id="update-progress-fill" class="progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="update-prefs-divider">
+              <label class="switch-row compact" for="update-auto-check">
+                <div>
+                  <div class="switch-title">打开设置中心时自动检查更新</div>
+                  <div class="switch-desc">每 24 小时最多联网探测一次 latest.json，后台守护 clipdriftd 永不检查更新。</div>
+                </div>
+                <input id="update-auto-check" type="checkbox" class="native-switch" />
+              </label>
+
+              <div class="mirror-row">
+                <div class="field grow">
+                  <label for="update-manifest-url">自定义更新清单镜像地址（可选，仅允许 HTTPS）</label>
+                  <input id="update-manifest-url" type="url" autocomplete="off" spellcheck="false" placeholder="留空使用官方 GitHub Releases latest.json" />
+                </div>
+                <button type="button" id="btn-save-update-prefs" class="btn btn-outline">保存更新设置</button>
+              </div>
+            </div>
+
+            <div id="update-feedback" class="feedback-banner hidden" role="status"></div>
+          </div>
+
+          <!-- 干净卸载与数据清理 -->
+          <div class="surface-block uninstall-block form-stack">
+            <div class="uninstall-head">
+              <div>
+                <div class="block-title">干净卸载 ClipDrift</div>
+                <p id="uninstall-mode-desc" class="block-sub">优雅停止后台守护、移除开机自启并清理操作系统凭据库中全部 3 项同步凭据。</p>
+              </div>
+              <button type="button" id="btn-uninstall-trigger" class="btn btn-danger-outline">卸载 ClipDrift</button>
+            </div>
+
+            <label id="uninstall-data-row" class="switch-row compact" for="uninstall-remove-data">
+              <div>
+                <div class="switch-title">同时删除本地配置文件与滚动日志</div>
+                <div id="uninstall-data-path" class="switch-desc">将清理本地配置与 logs/ 目录，绝不触碰剪贴板外其他文件。</div>
+              </div>
+              <input id="uninstall-remove-data" type="checkbox" class="native-switch" />
+            </label>
+
+            <div id="uninstall-confirm-bar" class="confirm-bar hidden">
+              <span class="confirm-text">确认立即执行卸载？操作将停止跨端同步并清理本机系统凭据，随后自动关闭此窗口。</span>
+              <div class="confirm-actions">
+                <button type="button" id="btn-uninstall-cancel" class="btn btn-sm btn-outline">取消</button>
+                <button type="button" id="btn-uninstall-confirm" class="btn btn-sm btn-danger-solid">确认卸载</button>
+              </div>
+            </div>
+
+            <div id="uninstall-feedback" class="feedback-banner hidden" role="status"></div>
           </div>
         </section>
       </main>

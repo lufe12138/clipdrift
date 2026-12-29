@@ -20,8 +20,9 @@ mod imp {
     use clipdrift_platform_mac::{
         MacCredentialStore, install_ui_standard_menu as mac_install_menu,
         is_autostart_enabled as mac_is_autostart, is_system_dark_mode as mac_is_dark,
-        open_folder_in_file_manager as mac_open_dir, send_ipc_command as mac_send_ipc,
-        set_autostart_enabled as mac_set_autostart, spawn_sibling_executable as mac_spawn,
+        move_path_to_trash as mac_trash, open_folder_in_file_manager as mac_open_dir,
+        send_ipc_command as mac_send_ipc, set_autostart_enabled as mac_set_autostart,
+        spawn_sibling_executable as mac_spawn,
     };
 
     use super::*;
@@ -46,13 +47,21 @@ mod imp {
         mac_open_dir(dir).map_err(|e| e.to_string())
     }
 
+    pub fn move_path_to_trash(path: &Path) -> Result<(), String> {
+        mac_trash(path).map_err(|e| e.to_string())
+    }
+
     pub fn is_autostart() -> bool {
         mac_is_autostart()
     }
 
     pub fn set_autostart(enabled: bool) -> Result<(), String> {
-        let exe = resolve_daemon_executable()
-            .ok_or_else(|| "未在同目录找到 clipdriftd 守护程序，无法注册开机自启".to_owned())?;
+        let exe = if enabled {
+            resolve_daemon_executable()
+                .ok_or_else(|| "未在同目录找到 clipdriftd 守护程序，无法注册开机自启".to_owned())?
+        } else {
+            resolve_daemon_executable().unwrap_or_else(|| PathBuf::from("clipdriftd"))
+        };
         mac_set_autostart(enabled, &exe).map_err(|e| e.to_string())
     }
 
@@ -109,8 +118,13 @@ mod imp {
     }
 
     pub fn set_autostart(enabled: bool) -> Result<(), String> {
-        let exe = resolve_daemon_executable()
-            .ok_or_else(|| "未在同目录找到 clipdriftd.exe 守护程序，无法配置开机自启".to_owned())?;
+        let exe = if enabled {
+            resolve_daemon_executable().ok_or_else(|| {
+                "未在同目录找到 clipdriftd.exe 守护程序，无法配置开机自启".to_owned()
+            })?
+        } else {
+            resolve_daemon_executable().unwrap_or_else(|| PathBuf::from("clipdriftd.exe"))
+        };
         win_set_autostart(enabled, &exe).map_err(|e| e.to_string())
     }
 
@@ -176,7 +190,21 @@ mod imp {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub use imp::move_path_to_trash;
 pub use imp::{
     OsCredentialStore, install_standard_menu, is_autostart, is_system_dark, open_folder, send_ipc,
     set_autostart, start_daemon_process,
 };
+
+/// 清理系统凭据库中由 ClipDrift 保存的全部三类敏感凭据（WebDAV 密码、Relay 令牌、端到端同步口令）。
+pub fn delete_all_secrets() {
+    let store = OsCredentialStore::new();
+    for kind in [
+        CredentialKind::WebDavPassword,
+        CredentialKind::RelayToken,
+        CredentialKind::SyncPassphrase,
+    ] {
+        let _ = store.delete_secret(kind);
+    }
+}

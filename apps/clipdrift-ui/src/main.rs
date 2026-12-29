@@ -4,6 +4,7 @@
 mod handlers;
 mod platform;
 mod rpc;
+mod uninstall;
 
 use std::borrow::Cow;
 use std::io::Cursor;
@@ -21,7 +22,7 @@ use wry::http::{Response, StatusCode, header};
 use wry::{WebContext, WebViewBuilder};
 
 use crate::handlers::{UiAppState, handle_rpc_async};
-use crate::rpc::{UiHostEvent, UiRpcRequest, build_reply_script};
+use crate::rpc::{UiHostEvent, UiRpcRequest, build_push_script, build_reply_script};
 
 const INDEX_HTML: &str = include_str!("../ui/index.html");
 const STYLES_CSS: &str = include_str!("../ui/styles.css");
@@ -234,6 +235,14 @@ fn main() {
                 if let Some(script) = build_reply_script(&resp) {
                     let _ = webview.evaluate_script(&script);
                 }
+            }
+            Event::UserEvent(UiHostEvent::Push(ev)) => {
+                if let Some(script) = build_push_script(&ev) {
+                    let _ = webview.evaluate_script(&script);
+                }
+            }
+            Event::UserEvent(UiHostEvent::ExitApp) => {
+                *control_flow = ControlFlow::Exit;
             }
             _ => {}
         }

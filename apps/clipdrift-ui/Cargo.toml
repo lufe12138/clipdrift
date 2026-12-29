@@ -10,6 +10,7 @@ repository.workspace = true
 clipdrift-core.workspace = true
 clipdrift-crypto.workspace = true
 clipdrift-transport.workspace = true
+clipdrift-updater.workspace = true
 png.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -21,3 +22,6 @@ clipdrift-platform-mac.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 clipdrift-platform-win.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1.34"

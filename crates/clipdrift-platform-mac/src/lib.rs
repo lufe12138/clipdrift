@@ -22,7 +22,7 @@ pub use native::{
 };
 pub use runtime::{
     MacDaemonEvent, MacProcessGuard, ProcessMemorySnapshot, SingleInstanceGuard,
-    close_sibling_ui_windows, install_ui_standard_menu, is_system_dark_mode,
+    close_sibling_ui_windows, install_ui_standard_menu, is_system_dark_mode, move_path_to_trash,
     notify_main_loop_ipc_command, notify_main_loop_sync_state, open_folder_in_file_manager,
     query_process_memory_snapshot, request_quit, run_event_loop, spawn_sibling_executable,
 };

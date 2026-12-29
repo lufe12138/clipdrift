@@ -1,18 +1,23 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use clipdrift_core::{
     AccentColor, AppConfig, CredentialKind, CredentialStore, DaemonResponse, DaemonStatusSnapshot,
     LogLevel, MAX_LOG_FILE_BYTES, MAX_LOG_FILES, SecretString, ThemeMode, TransportMode,
-    UiToDaemonCommand, clear_log_files, compute_logs_size_bytes, log_event, logs_dir,
+    UiToDaemonCommand, app_data_dir, clear_log_files, compute_logs_size_bytes, log_event, logs_dir,
     parse_hotkey_binding, read_recent_logs, redact_display_path_or_url,
 };
 use clipdrift_crypto::{
     KDF_SALT_LEN, MasterKey, decode_kdf_salt, encode_kdf_salt, generate_kdf_salt,
 };
 use clipdrift_transport::{RelayTransport, SyncTransport, WebDavTransport};
+use clipdrift_updater::{
+    DEFAULT_UPDATE_MANIFEST_URL, check_for_updates, detect_is_installed_mode,
+    download_and_verify_installer, launch_verified_installer, now_unix_secs,
+    should_auto_check_now, validate_https_update_url,
+};
 use serde::{Deserialize, Serialize};
 use tao::event_loop::EventLoopProxy;
 
@@ -20,7 +25,10 @@ use crate::platform::{
     OsCredentialStore, is_autostart, is_system_dark, open_folder, send_ipc, set_autostart,
     start_daemon_process,
 };
-use crate::rpc::{UiHostEvent, UiRpcRequest, UiRpcResponse};
+use crate::rpc::{UiHostEvent, UiPushEvent, UiRpcRequest, UiRpcResponse};
+use crate::uninstall::{
+    detect_uninstall_mode, perform_uninstall, schedule_ui_exit, stop_daemon_gracefully,
+};
 
 pub struct UiAppState {
     pub config_path: PathBuf,
@@ -80,6 +88,11 @@ pub struct BootstrapPayload {
     pub system_dark: bool,
     pub autostart: bool,
     pub needs_onboarding: bool,
+    pub default_manifest_url: &'static str,
+    pub is_installed_mode: bool,
+    pub uninstall_mode: &'static str,
+    pub app_data_dir_display: String,
+    pub auto_check_due: bool,
     pub config: AppConfig,
     pub credentials: CredentialPresence,
     pub diagnostics: DiagnosticsPayload,
@@ -90,11 +103,15 @@ pub fn handle_rpc_async(
     req: UiRpcRequest,
     proxy: EventLoopProxy<UiHostEvent>,
 ) {
-    let resp = dispatch_rpc(state, &req);
+    let resp = dispatch_rpc(state, &req, &proxy);
     let _ = proxy.send_event(UiHostEvent::RpcReply(resp));
 }
 
-fn dispatch_rpc(state: &UiAppState, req: &UiRpcRequest) -> UiRpcResponse {
+fn dispatch_rpc(
+    state: &UiAppState,
+    req: &UiRpcRequest,
+    proxy: &EventLoopProxy<UiHostEvent>,
+) -> UiRpcResponse {
     match req.action.as_str() {
         "bootstrap" => match build_bootstrap(state) {
             Ok(data) => UiRpcResponse::ok(req.id, data),
@@ -170,6 +187,32 @@ fn dispatch_rpc(state: &UiAppState, req: &UiRpcRequest) -> UiRpcResponse {
             }
             Err(err) => UiRpcResponse::err(req.id, err),
         },
+        "check_update" => match handle_check_update(state, &req.payload) {
+            Ok(data) => UiRpcResponse::ok(req.id, data),
+            Err(err) => UiRpcResponse::err(req.id, err),
+        },
+        "save_update_prefs" => match handle_save_update_prefs(state, &req.payload) {
+            Ok(data) => UiRpcResponse::ok(req.id, data),
+            Err(err) => UiRpcResponse::err(req.id, err),
+        },
+        "install_update" => match handle_install_update(&req.payload, proxy) {
+            Ok(data) => UiRpcResponse::ok(req.id, data),
+            Err(err) => UiRpcResponse::err(req.id, err),
+        },
+        "perform_uninstall" => {
+            #[derive(Deserialize)]
+            struct Req {
+                #[serde(default)]
+                remove_user_data: bool,
+            }
+            let body = serde_json::from_value::<Req>(req.payload.clone()).unwrap_or(Req {
+                remove_user_data: false,
+            });
+            match perform_uninstall(body.remove_user_data, proxy) {
+                Ok(data) => UiRpcResponse::ok(req.id, data),
+                Err(err) => UiRpcResponse::err(req.id, err),
+            }
+        }
         other => UiRpcResponse::err(req.id, format!("未知 RPC 动作：{other}")),
     }
 }
@@ -179,6 +222,11 @@ fn build_bootstrap(state: &UiAppState) -> Result<BootstrapPayload, String> {
     let creds = inspect_credentials(&cfg);
     let diag = collect_diagnostics(&cfg, &creds);
     let needs_onboarding = !cfg.is_channel_configured() || !creds.has_passphrase;
+    let auto_check_due =
+        cfg.updates.auto_check && should_auto_check_now(cfg.updates.last_check_unix_secs, now_unix_secs());
+    let app_data_dir_display = app_data_dir()
+        .map(|d| redact_display_path_or_url(&d.to_string_lossy()))
+        .unwrap_or_else(|_| "(本地应用数据目录)".to_owned());
 
     Ok(BootstrapPayload {
         version: env!("CARGO_PKG_VERSION"),
@@ -188,6 +236,11 @@ fn build_bootstrap(state: &UiAppState) -> Result<BootstrapPayload, String> {
         system_dark: is_system_dark(),
         autostart: is_autostart(),
         needs_onboarding,
+        default_manifest_url: DEFAULT_UPDATE_MANIFEST_URL,
+        is_installed_mode: detect_is_installed_mode(),
+        uninstall_mode: detect_uninstall_mode(),
+        app_data_dir_display,
+        auto_check_due,
         config: cfg,
         credentials: creds,
         diagnostics: diag,
@@ -502,6 +555,197 @@ fn handle_save_general(
 
     let _ = send_ipc(&UiToDaemonCommand::ReloadConfig, Duration::from_secs(2));
     build_bootstrap(state)
+}
+
+#[derive(Deserialize)]
+struct CheckUpdatePayload {
+    #[serde(default)]
+    manifest_url: String,
+}
+
+fn handle_check_update(
+    state: &UiAppState,
+    payload: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let req: CheckUpdatePayload =
+        serde_json::from_value(payload.clone()).unwrap_or(CheckUpdatePayload {
+            manifest_url: String::new(),
+        });
+    let saved_url = state.snapshot_config().updates.custom_manifest_url;
+    let raw_url = if !req.manifest_url.trim().is_empty() {
+        req.manifest_url
+    } else {
+        saved_url
+    };
+
+    let result = check_for_updates(&raw_url, env!("CARGO_PKG_VERSION")).map_err(|e| e.message)?;
+    let checked_at = now_unix_secs();
+
+    {
+        let mut guard = state.config_lock.lock().unwrap_or_else(|p| p.into_inner());
+        guard.updates.last_check_unix_secs = checked_at;
+        let _ = guard.save_atomic(&state.config_path);
+    }
+
+    if result.update_available {
+        log_event(
+            "clipdrift-ui",
+            LogLevel::Info,
+            &format!(
+                "检测到新版本 v{}（当前 v{}）",
+                result.latest_version, result.current_version
+            ),
+        );
+    }
+
+    Ok(serde_json::json!({
+        "result": result,
+        "last_check_unix_secs": checked_at,
+    }))
+}
+
+#[derive(Deserialize)]
+struct UpdatePrefsPayload {
+    auto_check: bool,
+    #[serde(default)]
+    custom_manifest_url: String,
+}
+
+fn handle_save_update_prefs(
+    state: &UiAppState,
+    payload: &serde_json::Value,
+) -> Result<BootstrapPayload, String> {
+    let form: UpdatePrefsPayload =
+        serde_json::from_value(payload.clone()).map_err(|e| format!("参数解析失败：{e}"))?;
+    let trimmed_url = form.custom_manifest_url.trim();
+    if !trimmed_url.is_empty() {
+        validate_https_update_url(trimmed_url).map_err(|e| e.message)?;
+    }
+
+    {
+        let mut guard = state.config_lock.lock().unwrap_or_else(|p| p.into_inner());
+        guard.updates.auto_check = form.auto_check;
+        guard.updates.custom_manifest_url = trimmed_url.to_owned();
+        guard
+            .save_atomic(&state.config_path)
+            .map_err(|e| e.to_string())?;
+    }
+
+    log_event(
+        "clipdrift-ui",
+        LogLevel::Info,
+        &format!(
+            "已保存远程更新偏好（24h自动检查={}, 自定义镜像={}）",
+            form.auto_check,
+            !trimmed_url.is_empty()
+        ),
+    );
+    build_bootstrap(state)
+}
+
+#[derive(Deserialize)]
+struct InstallUpdatePayload {
+    installer_url: String,
+    expected_sha256: String,
+    version: String,
+    #[serde(default = "default_true")]
+    silent: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn handle_install_update(
+    payload: &serde_json::Value,
+    proxy: &EventLoopProxy<UiHostEvent>,
+) -> Result<serde_json::Value, String> {
+    let req: InstallUpdatePayload =
+        serde_json::from_value(payload.clone()).map_err(|e| format!("参数解析失败：{e}"))?;
+    let updates_dir = app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("updates");
+
+    let _ = proxy.send_event(UiHostEvent::Push(UiPushEvent::UpdateProgress {
+        stage: "downloading".to_owned(),
+        downloaded_bytes: 0,
+        total_bytes: None,
+        percent: Some(0),
+        message: "正在连接下载服务器并准备流式 SHA-256 校验...".to_owned(),
+    }));
+
+    let mut last_emit = Instant::now();
+    let mut last_pct: Option<u8> = None;
+
+    let verified_path = download_and_verify_installer(
+        &req.installer_url,
+        &req.expected_sha256,
+        &req.version,
+        &updates_dir,
+        |downloaded, total| {
+            let pct = total
+                .filter(|&t| t > 0)
+                .map(|t| ((downloaded.saturating_mul(100)) / t).min(100) as u8);
+            let should_emit = last_emit.elapsed() >= Duration::from_millis(120)
+                || pct != last_pct
+                || total.is_some_and(|t| downloaded >= t);
+            if should_emit {
+                last_emit = Instant::now();
+                last_pct = pct;
+                let _ = proxy.send_event(UiHostEvent::Push(UiPushEvent::UpdateProgress {
+                    stage: "downloading".to_owned(),
+                    downloaded_bytes: downloaded,
+                    total_bytes: total,
+                    percent: pct,
+                    message: match pct {
+                        Some(p) => format!("正在下载安装包（{p}%）并实时校验 SHA-256..."),
+                        None => "正在流式下载安装包并实时校验 SHA-256...".to_owned(),
+                    },
+                }));
+            }
+        },
+    )
+    .map_err(|e| e.message)?;
+
+    let _ = proxy.send_event(UiHostEvent::Push(UiPushEvent::UpdateProgress {
+        stage: "launching".to_owned(),
+        downloaded_bytes: 1,
+        total_bytes: Some(1),
+        percent: Some(100),
+        message: "SHA-256 指纹核验通过，正在停止后台守护并拉起安装程序...".to_owned(),
+    }));
+
+    log_event(
+        "clipdrift-ui",
+        LogLevel::Info,
+        &format!("新版 v{} 安装包 SHA-256 核验通过，准备升级安装", req.version),
+    );
+
+    stop_daemon_gracefully();
+    launch_verified_installer(&verified_path, req.silent).map_err(|e| e.message)?;
+
+    let (exit_delay_ms, message) = if cfg!(target_os = "macos") {
+        (
+            1200,
+            "SHA-256 核验通过并已打开 .dmg 安装镜像，后台守护已停止；请将新版 ClipDrift 拖入「应用程序」替换，当前窗口即将自动关闭。",
+        )
+    } else if req.silent {
+        (
+            350,
+            "SHA-256 核验通过，已启动静默覆盖安装程序；升级完成后将自动重新打开设置中心...",
+        )
+    } else {
+        (
+            350,
+            "SHA-256 核验通过，已启动 Windows 安装向导，设置窗口即将自动关闭以释放文件占用...",
+        )
+    };
+    schedule_ui_exit(proxy, exit_delay_ms);
+
+    Ok(serde_json::json!({
+        "launched": true,
+        "message": message,
+    }))
 }
 
 #[derive(Deserialize)]

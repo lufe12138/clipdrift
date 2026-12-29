@@ -15,7 +15,7 @@ use thiserror::Error;
 pub use config::{
     AccentColor, AppConfig, CONFIG_SCHEMA_VERSION, DEFAULT_RELAY_HEARTBEAT_SECS,
     DEFAULT_RELAY_ROOM, DEFAULT_WEBDAV_POLL_INTERVAL_SECS, RelayConfig, ThemeMode, TransportMode,
-    WebDavConfig, app_data_dir, logs_dir,
+    UpdateConfig, WebDavConfig, app_data_dir, logs_dir,
 };
 pub use credentials::{
     CREDENTIAL_SERVICE_PASSPHRASE, CREDENTIAL_SERVICE_RELAY, CREDENTIAL_SERVICE_WEBDAV,

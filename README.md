@@ -14,7 +14,7 @@
 
 ---
 
-## 核心特性规划
+## 核心特性
 
 - **极致轻量化架构**：纯 Rust 编写，常驻后台守护 `clipdriftd` 零 WebView、目标内存 **< 6 MiB**、闲置 **0% CPU**；设置窗口 `clipdrift-ui` 按需启动、**关窗即彻底退出（0 MB）**。
 - **双通道传输，丰俭由人**：
@@ -26,12 +26,23 @@
   - 内置内容 SHA-256 指纹去重与源设备防回环，与 Kitty Tools、微信输入法等并存不死循环互传。
 - **双平台原生体验**：Windows 原生事件驱动监听（零轮询）+ 纯 Win32 高分屏托盘菜单；macOS 原生菜单栏黑白模板图标（无 Dock 常驻）+ 系统钥匙串凭据托管。
 - **零负担诊断与滚动脱敏日志**：本地 `logs/` 定长滚动日志硬封顶 `4 MiB`（`2 MiB × 2`）、闲置零刷盘、内置崩溃钩子，并强制脱敏全部凭据、个人账号路径与剪贴板正文；托盘与界面支持「一键复制诊断信息」与「打开日志文件夹」。
+- **按需安全更新与干净卸载**：仅在打开设置中心时最多每 24 小时按需检查一次 `latest.json`（支持自定义 HTTPS 镜像），下载安装包流式核验 SHA-256 指纹，关闭窗口零后台联网；内置跨平台一键卸载，优雅停守护、清自启与系统凭据（macOS 原生移入废纸篓，Windows 拉起标准卸载向导）。
 
 ---
 
-## 工程蓝图与设计文档
+## 安装与发版交付
 
-项目目前处于**架构蓝图与规划审定阶段**，详细设计见：
+推送语义化标签（如 `v0.3.0`）至 GitHub 后，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会自动构建并发布全平台产物、`latest.json` 与 `SHA256SUMS.txt`：
+
+- **Windows (x86_64)**：`ClipDrift-Setup-x86_64.exe`（Inno Setup 6 免管理员权限安装器，升级自动优雅停守护）与 `clipdrift-windows-x86_64.zip` 便携包；
+- **macOS (Apple Silicon arm64)**：`ClipDrift-macos-arm64.dmg`（拖入「应用程序」即用）与 `ClipDrift-macos-arm64.zip`；
+- **自建中继服务端 (Linux x86_64 / arm64)**：`clipdrift-relay-linux-*.tar.gz` 单文件二进制与 [`apps/clipdrift-relay/Dockerfile`](apps/clipdrift-relay/Dockerfile) / [`docker-compose.yml`](apps/clipdrift-relay/docker-compose.yml)。
+
+---
+
+## 工程文档
+
+详细架构、加密协议与阶段里程碑见：
 
 - [AGENTS.md](AGENTS.md) — 最高优先级工程红线与协作规范
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 三进程架构、模块依赖、防回环与资源预算
