@@ -1047,7 +1047,7 @@
           accent: "teal",
           pause_hotkey: "CmdOrCtrl+Shift+P",
           webdav: {
-            endpoint_url: "https://dav.jianguoyun.com/dav/ClipDrift/",
+            endpoint_url: "https://dav.example.com/dav/ClipDrift/",
             username: "user@example.com",
             poll_interval_secs: 10,
           },
@@ -1059,7 +1059,7 @@
           privacy: {
             max_text_bytes: 262144,
             max_image_bytes: 10485760,
-            excluded_apps: ["com.1password.1password", "KeePassXC.exe"],
+            excluded_apps: ["com.example.vault", "VaultApp.exe"],
           },
           kdf_salt_b64: "q83vAAAAAAAAAAAAAAAAAA==",
           updates: {

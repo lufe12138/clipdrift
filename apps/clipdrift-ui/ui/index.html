@@ -105,7 +105,7 @@
               <span class="onboarding-title">两步打通跨端剪贴板：选择同步通道并设一个多机相同的加密口令</span>
             </div>
             <p class="onboarding-desc">
-              只同步当前最新一条纯文本与 PNG 图片，不囤积历史记录，可与 Kitty Tools / Raycast 无缝并存。
+              仅实时同步当前最新一条纯文本与 PNG 图片，不囤积历史记录，保持极轻常驻占用。
             </p>
           </div>
 
@@ -128,7 +128,7 @@
                 </span>
                 <span class="mode-tag">免自建服务器</span>
               </div>
-              <p class="mode-desc">复用坚果云、Alist、Nextcloud 或自建 NAS 目录，支持 ETag 零流量探测与限流退避。</p>
+              <p class="mode-desc">连接任意支持标准 WebDAV 协议的网盘或自建 NAS 目录，支持 ETag 零流量探测与限流退避。</p>
             </button>
 
             <button type="button" class="mode-card" data-mode="relay" role="radio" aria-checked="false">
@@ -150,7 +150,7 @@
             <div class="field-grid">
               <div class="field full">
                 <label for="webdav-url">WebDAV 同步目录地址</label>
-                <input id="webdav-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://dav.jianguoyun.com/dav/ClipDrift/" />
+                <input id="webdav-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://dav.example.com/dav/ClipDrift/" />
                 <span class="field-hint">建议新建专用空文件夹；出于凭据安全禁止跨主机重定向，请填写最终直连地址。</span>
               </div>
 
@@ -162,9 +162,9 @@
               <div class="field">
                 <label for="webdav-poll-secs">探测轮询间隔</label>
                 <select id="webdav-poll-secs">
-                  <option value="3">每 3 秒（自建局域网 NAS / Alist）</option>
+                  <option value="3">每 3 秒（局域网 / 高频）</option>
                   <option value="5">每 5 秒（默认均衡）</option>
-                  <option value="10">每 10 秒（推荐坚果云等公共网盘）</option>
+                  <option value="10">每 10 秒（推荐公共网盘）</option>
                   <option value="30">每 30 秒（省流低频）</option>
                 </select>
               </div>
@@ -241,7 +241,7 @@
           <div class="section-header">
             <div>
               <h1 class="page-title">端到端加密与隐私护栏</h1>
-              <p class="page-desc">采用 XChaCha20-Poly1305 本地加密，并自动跳过 1Password 等密码管理器的敏感剪贴板标记。</p>
+              <p class="page-desc">采用 XChaCha20-Poly1305 本地加密，并自动跳过操作系统标记的敏感与受保护剪贴板内容。</p>
             </div>
           </div>
 
@@ -294,8 +294,8 @@
 
               <div class="field full">
                 <label for="excluded-apps">按应用排除上传（每行一个进程名或 macOS Bundle ID）</label>
-                <textarea id="excluded-apps" rows="2" spellcheck="false" placeholder="例如：KeePassXC.exe 或 com.1password.1password"></textarea>
-                <span class="field-hint">除自定义清单外，操作系统原生密码管理器敏感标记已默认强制跳过。</span>
+                <textarea id="excluded-apps" rows="2" spellcheck="false" placeholder="例如：AppName.exe 或 com.example.app"></textarea>
+                <span class="field-hint">除自定义清单外，操作系统原生标记的敏感/临时剪贴板条目已默认强制跳过。</span>
               </div>
             </div>
           </div>

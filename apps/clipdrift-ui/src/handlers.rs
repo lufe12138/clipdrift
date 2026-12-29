@@ -319,7 +319,7 @@ fn handle_test_connection(_state: &UiAppState, payload: &serde_json::Value) -> R
         TransportMode::WebDav => {
             let url = form.webdav_url.trim();
             if url.is_empty() {
-                return Err("请先填写 WebDAV 同步目录地址（例如 https://dav.jianguoyun.com/dav/ClipDrift/）".to_owned());
+                return Err("请先填写 WebDAV 同步目录地址（例如 https://dav.example.com/dav/ClipDrift/）".to_owned());
             }
             let secret = if !form.webdav_password.is_empty() {
                 SecretString::new(form.webdav_password)
