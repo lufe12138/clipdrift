@@ -63,12 +63,15 @@ impl MasterKey {
             Some(MASTER_KEY_LEN),
         )
         .map_err(|e| CryptoError::KdfFailed(e.to_string()))?;
-        let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-
         let mut bytes = [0u8; MASTER_KEY_LEN];
-        argon2
-            .hash_password_into(passphrase.expose().as_bytes(), salt, &mut bytes)
-            .map_err(|e| CryptoError::KdfFailed(e.to_string()))?;
+        {
+            let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+            argon2
+                .hash_password_into(passphrase.expose().as_bytes(), salt, &mut bytes)
+                .map_err(|e| CryptoError::KdfFailed(e.to_string()))?;
+        }
+        // Argon2id 派生过程瞬时分配 64 MiB 工作内存，结束瞬间主动归还空闲堆页给操作系统，避免常驻内存虚高
+        release_kdf_scratch_memory();
 
         let fingerprint = compute_key_fingerprint(&bytes);
         Ok(Self { bytes, fingerprint })
@@ -83,6 +86,22 @@ impl MasterKey {
         &self.bytes
     }
 }
+
+#[cfg(target_os = "macos")]
+fn release_kdf_scratch_memory() {
+    use std::ffi::c_void;
+
+    unsafe extern "C" {
+        fn malloc_zone_pressure_relief(zone: *mut c_void, goal: usize) -> usize;
+    }
+    // SAFETY: macOS <malloc/malloc.h> 规定 zone=NULL, goal=0 表示尽力释放全部区域的可回收空闲页。
+    unsafe {
+        let _ = malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn release_kdf_scratch_memory() {}
 
 impl fmt::Debug for MasterKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

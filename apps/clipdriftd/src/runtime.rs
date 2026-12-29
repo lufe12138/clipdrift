@@ -739,6 +739,10 @@ impl SyncWorker {
     }
 
     fn apply_remote_meta_with_active_backend(&mut self, meta: EnvelopeMeta) {
+        // 先拦截本机自己发出的信封，避免无谓触发 64 MiB Argon2id 密钥派生
+        if meta.source_device_id == self.config.device_id {
+            return;
+        }
         let Some(passphrase) = self.passphrase.clone() else {
             return;
         };

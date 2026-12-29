@@ -349,8 +349,8 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
- "security-framework",
  "thiserror 2.0.27",
+ "zeroize",
 ]
 
 [[package]]

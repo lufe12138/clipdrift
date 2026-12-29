@@ -1,4 +1,5 @@
 pub mod autostart;
+pub mod credentials;
 pub mod hotkey;
 pub mod ipc_sock;
 #[cfg(target_os = "macos")]
@@ -10,6 +11,7 @@ use clipdrift_core::{ClipboardObservation, ClipboardPayload};
 use thiserror::Error;
 
 pub use autostart::{is_autostart_enabled, set_autostart_enabled};
+pub use credentials::MacCredentialStore;
 pub use hotkey::{sync_pause_hotkey, unregister_pause_hotkey};
 pub use ipc_sock::{
     IpcCommandQueue, LocalIpcServer, PendingIpcRequest, default_ipc_endpoint, send_ipc_command,
@@ -17,8 +19,7 @@ pub use ipc_sock::{
 };
 #[cfg(target_os = "macos")]
 pub use native::{
-    MacClipboardWatcher, MacCredentialStore, current_change_count, is_screen_locked,
-    read_clipboard, write_clipboard,
+    MacClipboardWatcher, current_change_count, is_screen_locked, read_clipboard, write_clipboard,
 };
 pub use runtime::{
     MacDaemonEvent, MacProcessGuard, ProcessMemorySnapshot, SingleInstanceGuard,

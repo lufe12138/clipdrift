@@ -5,23 +5,15 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use clipdrift_core::{
-    ClipboardObservation, ClipboardPayload, CoreError, CredentialKind, CredentialStore,
-    SecretString, detect_macos_sensitive_type,
-};
+use clipdrift_core::{ClipboardObservation, ClipboardPayload, detect_macos_sensitive_type};
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::{
     NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypePNG,
     NSPasteboardTypeString, NSPasteboardTypeTIFF, NSWorkspace,
 };
 use objc2_foundation::{NSData, NSDictionary, NSString};
-use security_framework::passwords::{
-    delete_generic_password, get_generic_password, set_generic_password,
-};
 
 use crate::{ClipboardSnapshot, PlatformError, is_file_reference_pasteboard};
-
-const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 
 /// 读取当前 macOS `NSPasteboard` 内容（先检查敏感标记与文件引用，再按 PNG -> TIFF 转 PNG -> 纯文本顺序归一化）。
 pub fn read_clipboard() -> Result<ClipboardSnapshot, PlatformError> {
@@ -257,52 +249,5 @@ impl MacClipboardWatcher {
 impl Drop for MacClipboardWatcher {
     fn drop(&mut self) {
         self.shutdown();
-    }
-}
-
-/// macOS 登录钥匙串凭据库实现。
-#[derive(Debug, Default, Clone, Copy)]
-pub struct MacCredentialStore;
-
-impl CredentialStore for MacCredentialStore {
-    fn get_secret(&self, kind: CredentialKind) -> Result<Option<SecretString>, CoreError> {
-        match get_generic_password(kind.service_name(), kind.account_name()) {
-            Ok(bytes) => {
-                let text = String::from_utf8(bytes).map_err(|_| {
-                    CoreError::Credential("macOS 钥匙串条目不是有效 UTF-8".to_owned())
-                })?;
-                Ok(Some(SecretString::new(text)))
-            }
-            Err(err) if err.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(None),
-            Err(err) => Err(CoreError::Credential(format!(
-                "读取 macOS 钥匙串 {} 失败：{err}",
-                kind.service_name()
-            ))),
-        }
-    }
-
-    fn set_secret(&self, kind: CredentialKind, secret: &SecretString) -> Result<(), CoreError> {
-        set_generic_password(
-            kind.service_name(),
-            kind.account_name(),
-            secret.expose().as_bytes(),
-        )
-        .map_err(|err| {
-            CoreError::Credential(format!(
-                "写入 macOS 钥匙串 {} 失败：{err}",
-                kind.service_name()
-            ))
-        })
-    }
-
-    fn delete_secret(&self, kind: CredentialKind) -> Result<(), CoreError> {
-        match delete_generic_password(kind.service_name(), kind.account_name()) {
-            Ok(()) => Ok(()),
-            Err(err) if err.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
-            Err(err) => Err(CoreError::Credential(format!(
-                "删除 macOS 钥匙串 {} 失败：{err}",
-                kind.service_name()
-            ))),
-        }
     }
 }
