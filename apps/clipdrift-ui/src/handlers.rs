@@ -726,8 +726,8 @@ fn handle_install_update(
 
     let (exit_delay_ms, message) = if cfg!(target_os = "macos") {
         (
-            1200,
-            "SHA-256 核验通过并已打开 .dmg 安装镜像，后台守护已停止；请将新版 ClipDrift 拖入「应用程序」替换，当前窗口即将自动关闭。",
+            250,
+            "SHA-256 核验通过并已打开 .dmg 安装镜像，后台守护与设置窗口将立即退出，可直接拖入「应用程序」替换。",
         )
     } else if req.silent {
         (

@@ -12,6 +12,8 @@ use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
+#[cfg(unix)]
+use clipdrift_core::DaemonResponse;
 use clipdrift_core::{LogLevel, UiToDaemonCommand, app_data_dir, log_event};
 use serde_json::{Value, json};
 use tao::event_loop::EventLoopProxy;
@@ -77,19 +79,72 @@ pub fn detect_uninstall_mode() -> &'static str {
     }
 }
 
-/// 通过本地 IPC 优雅停止运行中的 `clipdriftd`，并短时等待其释放文件锁、热键、托盘图标与本地套接字。
+/// 判断指定 Unix PID 是否仍在操作系统进程表中存活（用于等待守护彻底退出，避免 Finder 提示“正在运行”）。
+#[cfg(unix)]
+fn is_unix_pid_alive(pid: u32) -> bool {
+    unsafe extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    let Ok(pid_i32) = i32::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: kill(pid, 0) 不发送任何信号，仅查询目标进程是否仍然存在。
+    let rc = unsafe { kill(pid_i32, 0) };
+    if rc == 0 {
+        return true;
+    }
+    // EPERM(1) 说明进程存在但无权发信号；ESRCH(3) 说明进程已彻底退出
+    std::io::Error::last_os_error().raw_os_error() != Some(3)
+}
+
+/// 通过本地 IPC 优雅停止运行中的 `clipdriftd`，并等待其进程从系统进程表彻底消失（释放文件锁、热键、托盘图标与本地套接字）。
 pub fn stop_daemon_gracefully() {
+    #[cfg(unix)]
+    let daemon_pid = match send_ipc(&UiToDaemonCommand::Ping, Duration::from_millis(500)) {
+        Ok(DaemonResponse::Pong { pid, .. }) => Some(pid),
+        _ => None,
+    };
+
     if send_ipc(&UiToDaemonCommand::Shutdown, Duration::from_secs(2)).is_ok() {
-        for _ in 0..15 {
+        for _ in 0..30 {
             thread::sleep(Duration::from_millis(100));
+            #[cfg(unix)]
+            if let Some(pid) = daemon_pid {
+                if !is_unix_pid_alive(pid) {
+                    return;
+                }
+                continue;
+            }
             if send_ipc(&UiToDaemonCommand::Ping, Duration::from_millis(250)).is_err() {
+                // 等待操作系统回收进程句柄与退出清理
+                thread::sleep(Duration::from_millis(150));
+                return;
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    if let Some(pid) = daemon_pid
+        && is_unix_pid_alive(pid)
+        && let Ok(pid_i32) = i32::try_from(pid)
+    {
+        unsafe extern "C" {
+            fn kill(pid: i32, sig: i32) -> i32;
+        }
+        // SAFETY: 优雅停止超时后的兜底 SIGTERM，确保升级/卸载时旧守护绝不残留占用 .app
+        unsafe {
+            let _ = kill(pid_i32, 15);
+        }
+        for _ in 0..10 {
+            thread::sleep(Duration::from_millis(80));
+            if !is_unix_pid_alive(pid) {
                 break;
             }
         }
     }
 }
 
-/// 延迟指定毫秒后通知设置窗口事件循环退出（让前端先完整收到并渲染最终反馈文案）。
+/// 延迟指定毫秒后通知设置窗口事件循环退出，并带兜底退出保护（防止 macOS 窗口切到后台后 AppKit 事件循环延迟唤醒导致替换 .app 报“正在运行”）。
 pub fn schedule_ui_exit(proxy: &EventLoopProxy<UiHostEvent>, delay_ms: u64) {
     let proxy_clone = proxy.clone();
     let _ = thread::Builder::new()
@@ -97,6 +152,9 @@ pub fn schedule_ui_exit(proxy: &EventLoopProxy<UiHostEvent>, delay_ms: u64) {
         .spawn(move || {
             thread::sleep(Duration::from_millis(delay_ms));
             let _ = proxy_clone.send_event(UiHostEvent::ExitApp);
+            // 若主线程切至后台未能即时处理 UserEvent，兜底退出进程以彻底释放 .app 占用
+            thread::sleep(Duration::from_millis(300));
+            std::process::exit(0);
         });
 }
 

@@ -243,6 +243,9 @@ fn main() {
             }
             Event::UserEvent(UiHostEvent::ExitApp) => {
                 *control_flow = ControlFlow::Exit;
+                // macOS 上切到后台（如打开 Finder 挂载 DMG）时 ControlFlow::Exit 可能延迟退出，直接退出进程立刻释放 .app 与 WebKit 子进程
+                #[cfg(target_os = "macos")]
+                std::process::exit(0);
             }
             _ => {}
         }
