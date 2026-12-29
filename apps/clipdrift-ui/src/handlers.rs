@@ -869,7 +869,7 @@ fn build_diagnostic_markdown(
         Some(d) => {
             let mem_bytes = d.memory_bytes.unwrap_or(d.rss_bytes);
             out.push_str(&format!(
-                "- **后台守护状态**：在线 (`PID {}` · `{}` · 常驻内存 `{:.2} MiB` / RSS `{:.2} MiB`)\n",
+                "- **后台守护状态**：在线 (`PID {}` · `{}` · 独占内存 `{:.2} MiB` / 含共享库 RSS `{:.2} MiB`)\n",
                 d.pid,
                 d.status_text,
                 mem_bytes as f64 / (1024.0 * 1024.0),

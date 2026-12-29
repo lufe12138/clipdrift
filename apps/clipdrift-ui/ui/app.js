@@ -315,6 +315,14 @@
           : "配置通道：WebDAV";
     }
 
+    const memSubEl = $("#diag-memory-sub");
+    if (memSubEl) {
+      memSubEl.textContent =
+        state.platform === "macos"
+          ? "活动监视器 · 零 WebView"
+          : "专用工作集 · 目标 < 6 MiB";
+    }
+
     $("#diag-log-size").textContent = formatBytes(diag.logs_bytes || 0);
     $("#diag-logs-path").textContent =
       diag.logs_dir_display || "~/Library/Application Support/ClipDrift/logs";

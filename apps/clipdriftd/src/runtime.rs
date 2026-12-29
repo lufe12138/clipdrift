@@ -22,7 +22,7 @@ use clipdrift_transport::{
 
 use crate::platform::{
     OsCredentialStore, TrayViewModel, notify_sync_state_changed, query_memory, read_clipboard,
-    write_clipboard,
+    release_unused_memory, write_clipboard,
 };
 
 const MAX_RECENT_EVENTS: usize = 20;
@@ -184,6 +184,7 @@ struct SyncWorker {
     engine: DriftEngine,
     backoff: BackoffTracker,
     asleep_or_locked: bool,
+    initial_memory_trimmed: bool,
     backend: ActiveBackend,
 }
 
@@ -214,6 +215,7 @@ impl SyncWorker {
             engine,
             backoff: BackoffTracker::new(),
             asleep_or_locked: false,
+            initial_memory_trimmed: false,
             backend: ActiveBackend::Unconfigured {
                 reason: "正在初始化...".to_owned(),
             },
@@ -315,6 +317,7 @@ impl SyncWorker {
                 self.config = fresh;
                 self.key_cache.clear();
                 self.backoff.reset();
+                self.initial_memory_trimmed = false;
                 self.rebuild_backend();
                 log_event(
                     "clipdriftd",
@@ -344,6 +347,10 @@ impl SyncWorker {
             .as_ref()
             .and_then(|p| self.key_cache.get_or_derive(p, &self.active_salt).ok())
             .map(|k| k.fingerprint().to_owned());
+        // Argon2id 密钥派生瞬时借用 64 MiB，完成后立刻通知系统分配器回收空闲堆页
+        if key_fp.is_some() {
+            release_unused_memory();
+        }
 
         {
             let mut guard = self.shared.write().unwrap_or_else(|p| p.into_inner());
@@ -598,12 +605,21 @@ impl SyncWorker {
         match poll_res {
             Ok(PollHeadResult::Unchanged) | Ok(PollHeadResult::Empty) => {
                 self.backoff.record_success();
+                if !self.initial_memory_trimmed {
+                    self.initial_memory_trimmed = true;
+                    // 首次 HTTPS 建连会触发系统根证书库解析，立即归还临时空闲堆页
+                    release_unused_memory();
+                }
                 if matches!(self.backend, ActiveBackend::WebDav { .. }) && !self.config.paused {
                     self.publish_status(ConnectionHealth::Connected, "WebDAV 同步就绪");
                 }
             }
             Ok(PollHeadResult::Updated { meta, .. }) => {
                 self.backoff.record_success();
+                if !self.initial_memory_trimmed {
+                    self.initial_memory_trimmed = true;
+                    release_unused_memory();
+                }
                 if matches!(self.backend, ActiveBackend::WebDav { .. }) && !self.config.paused {
                     self.publish_status(ConnectionHealth::Connected, "WebDAV 同步就绪");
                 }
@@ -693,18 +709,23 @@ impl SyncWorker {
         };
         drop(payload);
 
+        let event_id = pkg.meta.event_id.clone();
         let upload_res = match &self.backend {
             ActiveBackend::Unconfigured { .. } => return,
             ActiveBackend::WebDav { transport, .. } => transport.upload_package(&pkg),
             ActiveBackend::Relay { transport, .. } => transport.upload_package(&pkg),
         };
+        drop(pkg);
+        if kind == PayloadKind::Image || byte_len >= 64 * 1024 {
+            release_unused_memory();
+        }
 
         match upload_res {
             Ok(()) => {
                 self.backoff.record_success();
                 self.engine.record_local_uploaded(fp);
                 let summary = SyncEventSummary {
-                    event_id: pkg.meta.event_id.clone(),
+                    event_id,
                     direction: SyncDirection::Upload,
                     kind,
                     byte_len,
@@ -797,7 +818,8 @@ impl SyncWorker {
         };
         drop(blob_bytes);
 
-        if remote_salt != self.active_salt {
+        let salt_changed = remote_salt != self.active_salt;
+        if salt_changed {
             self.active_salt = remote_salt;
             self.config.kdf_salt_b64 = Some(encode_kdf_salt(&remote_salt));
             let _ = self.config.save_atomic(&self.config_path);
@@ -817,7 +839,13 @@ impl SyncWorker {
             Instant::now(),
         );
 
-        match write_clipboard(&decrypted.payload) {
+        let write_res = write_clipboard(&decrypted.payload);
+        drop(decrypted);
+        if kind == PayloadKind::Image || byte_len >= 64 * 1024 || salt_changed {
+            release_unused_memory();
+        }
+
+        match write_res {
             Ok(()) => {
                 let summary = SyncEventSummary {
                     event_id,

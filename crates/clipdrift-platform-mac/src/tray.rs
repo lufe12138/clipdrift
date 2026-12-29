@@ -63,7 +63,7 @@ pub fn show_info_dialog(title: &str, body: &str) {
 
 #[cfg(target_os = "macos")]
 mod mac_impl {
-    use objc2::rc::Retained;
+    use objc2::rc::{Retained, autoreleasepool};
     use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
     use objc2_app_kit::{
         NSAlert, NSAlertStyle, NSApplication, NSImage, NSMenu, NSMenuItem, NSStatusBar,
@@ -73,7 +73,7 @@ mod mac_impl {
 
     use super::{MacTrayState, TrayMenuAction};
     use crate::PlatformError;
-    use crate::runtime::{MacDaemonEvent, post_mac_event};
+    use crate::runtime::{MacDaemonEvent, post_mac_event, release_unused_memory_to_os};
 
     const MENUBAR_TEMPLATE_PNG: &[u8] =
         include_bytes!("../../../assets/menubar-template@2x.png");
@@ -135,115 +135,121 @@ mod mac_impl {
 
     impl TrayHandle {
         pub(super) fn new(tooltip: &str, state: &MacTrayState) -> Result<Self, PlatformError> {
-            let mtm = MainThreadMarker::new().ok_or_else(|| {
-                PlatformError::System("创建 macOS 菜单栏图标必须在主线程执行".to_owned())
-            })?;
-            let bar = NSStatusBar::systemStatusBar();
-            let status_item = bar.statusItemWithLength(NSVariableStatusItemLength);
+            let handle = autoreleasepool(|_| -> Result<Self, PlatformError> {
+                let mtm = MainThreadMarker::new().ok_or_else(|| {
+                    PlatformError::System("创建 macOS 菜单栏图标必须在主线程执行".to_owned())
+                })?;
+                let bar = NSStatusBar::systemStatusBar();
+                let status_item = bar.statusItemWithLength(NSVariableStatusItemLength);
 
-            if let Some(button) = status_item.button(mtm) {
-                let data = NSData::with_bytes(MENUBAR_TEMPLATE_PNG);
-                if let Some(img) = NSImage::initWithData(NSImage::alloc(), &data) {
-                    img.setSize(NSSize::new(18.0, 18.0));
-                    img.setTemplate(true);
-                    button.setImage(Some(&img));
-                } else {
-                    button.setTitle(&NSString::from_str("CD"));
+                if let Some(button) = status_item.button(mtm) {
+                    let data = NSData::with_bytes(MENUBAR_TEMPLATE_PNG);
+                    if let Some(img) = NSImage::initWithData(NSImage::alloc(), &data) {
+                        img.setSize(NSSize::new(18.0, 18.0));
+                        img.setTemplate(true);
+                        button.setImage(Some(&img));
+                    } else {
+                        button.setTitle(&NSString::from_str("CD"));
+                    }
+                    button.setToolTip(Some(&NSString::from_str(tooltip)));
                 }
-                button.setToolTip(Some(&NSString::from_str(tooltip)));
-            }
 
-            let target = MenuActionTarget::new(mtm);
-            let menu = NSMenu::new(mtm);
-            menu.setAutoenablesItems(false);
+                let target = MenuActionTarget::new(mtm);
+                let menu = NSMenu::new(mtm);
+                menu.setAutoenablesItems(false);
 
-            let header_item = unsafe {
-                NSMenuItem::initWithTitle_action_keyEquivalent(
-                    mtm.alloc(),
-                    &NSString::from_str("ClipDrift · 就绪"),
-                    None,
-                    &NSString::from_str(""),
-                )
-            };
-            header_item.setEnabled(false);
-            menu.addItem(&header_item);
-
-            let summary_item = unsafe {
-                NSMenuItem::initWithTitle_action_keyEquivalent(
-                    mtm.alloc(),
-                    &NSString::from_str("最近：暂无同步记录"),
-                    None,
-                    &NSString::from_str(""),
-                )
-            };
-            summary_item.setEnabled(false);
-            menu.addItem(&summary_item);
-            menu.addItem(&NSMenuItem::separatorItem(mtm));
-
-            let add_action = |title: &str, action: objc2::runtime::Sel| -> Retained<NSMenuItem> {
-                let item = unsafe {
+                let header_item = unsafe {
                     NSMenuItem::initWithTitle_action_keyEquivalent(
                         mtm.alloc(),
-                        &NSString::from_str(title),
-                        Some(action),
+                        &NSString::from_str("ClipDrift · 就绪"),
+                        None,
                         &NSString::from_str(""),
                     )
                 };
-                unsafe { item.setTarget(Some(&target)) };
-                menu.addItem(&item);
-                item
-            };
+                header_item.setEnabled(false);
+                menu.addItem(&header_item);
 
-            let _open_settings = add_action("打开设置中心...", sel!(onOpenSettings:));
-            let pause_item = add_action("暂停剪贴板同步", sel!(onTogglePause:));
-            let pull_item = add_action("立即拉取远端剪贴板", sel!(onPullNow:));
-            menu.addItem(&NSMenuItem::separatorItem(mtm));
+                let summary_item = unsafe {
+                    NSMenuItem::initWithTitle_action_keyEquivalent(
+                        mtm.alloc(),
+                        &NSString::from_str("最近：暂无同步记录"),
+                        None,
+                        &NSString::from_str(""),
+                    )
+                };
+                summary_item.setEnabled(false);
+                menu.addItem(&summary_item);
+                menu.addItem(&NSMenuItem::separatorItem(mtm));
 
-            let _diag_item = add_action("诊断与日志...", sel!(onOpenDiagnostics:));
-            let _logs_dir_item = add_action("打开日志文件夹", sel!(onOpenLogsFolder:));
-            menu.addItem(&NSMenuItem::separatorItem(mtm));
+                let add_action = |title: &str, action: objc2::runtime::Sel| -> Retained<NSMenuItem> {
+                    let item = unsafe {
+                        NSMenuItem::initWithTitle_action_keyEquivalent(
+                            mtm.alloc(),
+                            &NSString::from_str(title),
+                            Some(action),
+                            &NSString::from_str(""),
+                        )
+                    };
+                    unsafe { item.setTarget(Some(&target)) };
+                    menu.addItem(&item);
+                    item
+                };
 
-            let _quit_item = add_action("退出 ClipDrift", sel!(onQuit:));
+                let _open_settings = add_action("打开设置中心...", sel!(onOpenSettings:));
+                let pause_item = add_action("暂停剪贴板同步", sel!(onTogglePause:));
+                let pull_item = add_action("立即拉取远端剪贴板", sel!(onPullNow:));
+                menu.addItem(&NSMenuItem::separatorItem(mtm));
 
-            status_item.setMenu(Some(&menu));
+                let _diag_item = add_action("诊断与日志...", sel!(onOpenDiagnostics:));
+                let _logs_dir_item = add_action("打开日志文件夹", sel!(onOpenLogsFolder:));
+                menu.addItem(&NSMenuItem::separatorItem(mtm));
 
-            let handle = Self {
-                status_item,
-                _target: target,
-                header_item,
-                summary_item,
-                pause_item,
-                pull_item,
-            };
-            handle.update_state(tooltip, state);
+                let _quit_item = add_action("退出 ClipDrift", sel!(onQuit:));
+
+                status_item.setMenu(Some(&menu));
+
+                let handle = Self {
+                    status_item,
+                    _target: target,
+                    header_item,
+                    summary_item,
+                    pause_item,
+                    pull_item,
+                };
+                handle.update_state(tooltip, state);
+                Ok(handle)
+            })?;
+            release_unused_memory_to_os();
             Ok(handle)
         }
 
         pub(super) fn update_state(&self, tooltip: &str, state: &MacTrayState) {
-            if let Some(mtm) = MainThreadMarker::new()
-                && let Some(button) = self.status_item.button(mtm)
-            {
-                button.setToolTip(Some(&NSString::from_str(tooltip)));
-                button.setAlphaValue(if state.is_paused { 0.45 } else { 1.0 });
-            }
+            autoreleasepool(|_| {
+                if let Some(mtm) = MainThreadMarker::new()
+                    && let Some(button) = self.status_item.button(mtm)
+                {
+                    button.setToolTip(Some(&NSString::from_str(tooltip)));
+                    button.setAlphaValue(if state.is_paused { 0.45 } else { 1.0 });
+                }
 
-            let title = if state.memory_badge.is_empty() {
-                format!("ClipDrift {} · {}", state.version_label, state.status_label)
-            } else {
-                format!(
-                    "ClipDrift {} · {} ({})",
-                    state.version_label, state.status_label, state.memory_badge
-                )
-            };
-            self.header_item.setTitle(&NSString::from_str(&title));
-            self.summary_item
-                .setTitle(&NSString::from_str(&state.latest_summary));
-            self.pause_item.setTitle(&NSString::from_str(if state.is_paused {
-                "恢复剪贴板同步"
-            } else {
-                "暂停剪贴板同步"
-            }));
-            self.pull_item.setEnabled(!state.is_paused);
+                let title = if state.memory_badge.is_empty() {
+                    format!("ClipDrift {} · {}", state.version_label, state.status_label)
+                } else {
+                    format!(
+                        "ClipDrift {} · {} ({})",
+                        state.version_label, state.status_label, state.memory_badge
+                    )
+                };
+                self.header_item.setTitle(&NSString::from_str(&title));
+                self.summary_item
+                    .setTitle(&NSString::from_str(&state.latest_summary));
+                self.pause_item.setTitle(&NSString::from_str(if state.is_paused {
+                    "恢复剪贴板同步"
+                } else {
+                    "暂停剪贴板同步"
+                }));
+                self.pull_item.setEnabled(!state.is_paused);
+            });
         }
     }
 

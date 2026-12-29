@@ -153,6 +153,25 @@ pub fn install_ui_standard_menu() {
     }
 }
 
+/// 主动通知 macOS `libmalloc` 立即把已释放但尚未交还操作系统的空闲堆内存页归还内核。
+///
+/// 在完成 `Argon2id`（64 MiB）密钥派生、首次 TLS 证书库初始化或大 PNG 图片同步释放缓冲后调用，
+/// 可消除分配器“懒归还”导致的 `phys_footprint` 虚高，零额外依赖。
+pub fn release_unused_memory_to_os() {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::c_void;
+
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut c_void, goal: usize) -> usize;
+        }
+        // SAFETY: 按 macOS <malloc/malloc.h> 官方规范，zone=NULL 且 goal=0 表示尽力归还全部区域的空闲内存页。
+        unsafe {
+            let _ = malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+        }
+    }
+}
+
 /// 查询当前进程的 `phys_footprint` 与 `resident_size`。
 pub fn query_process_memory_snapshot() -> Option<ProcessMemorySnapshot> {
     #[cfg(target_os = "macos")]
@@ -389,14 +408,16 @@ mod mac_loop {
     }
 
     fn invoke_handler_on_main(event: MacDaemonEvent) {
-        MAIN_HANDLER.with(|cell| {
-            let mut handler_opt = cell.borrow_mut().take();
-            if let Some(ref mut f) = handler_opt {
-                f(event);
-            }
-            if cell.borrow().is_none() {
-                *cell.borrow_mut() = handler_opt;
-            }
+        objc2::rc::autoreleasepool(|_| {
+            MAIN_HANDLER.with(|cell| {
+                let mut handler_opt = cell.borrow_mut().take();
+                if let Some(ref mut f) = handler_opt {
+                    f(event);
+                }
+                if cell.borrow().is_none() {
+                    *cell.borrow_mut() = handler_opt;
+                }
+            });
         });
     }
 
@@ -560,5 +581,19 @@ mod mac_loop {
         });
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_unused_memory_to_os_executes_safely() {
+        // 模拟一次临时大缓冲分配与释放后触发系统空闲堆页归还，确保 FFI 调用零崩溃
+        let mut buf = vec![0x5Au8; 4 * 1024 * 1024];
+        std::hint::black_box(&mut buf);
+        drop(buf);
+        release_unused_memory_to_os();
     }
 }

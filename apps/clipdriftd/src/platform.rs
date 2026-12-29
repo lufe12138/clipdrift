@@ -55,9 +55,11 @@ mod imp {
     use clipdrift_platform_mac::{
         LocalIpcServer as MacIpcServer, MacCredentialStore, MacDaemonEvent, MacProcessGuard,
         MacSystemTray, MacTrayState, SingleInstanceGuard as MacSingleGuard,
-        TrayMenuAction as MacTrayAction, close_sibling_ui_windows as mac_close_ui, notify_main_loop_sync_state as mac_notify_sync,
+        TrayMenuAction as MacTrayAction, close_sibling_ui_windows as mac_close_ui,
+        notify_main_loop_sync_state as mac_notify_sync,
         open_folder_in_file_manager as mac_open_dir, query_process_memory_snapshot,
-        read_clipboard as mac_read, request_quit as mac_quit, run_event_loop as mac_run_loop,
+        read_clipboard as mac_read, release_unused_memory_to_os as mac_release_mem,
+        request_quit as mac_quit, run_event_loop as mac_run_loop,
         send_ipc_command as mac_send_ipc, show_info_dialog as mac_info_dialog,
         spawn_sibling_executable as mac_spawn_sibling, sync_pause_hotkey as mac_sync_hotkey,
         write_clipboard as mac_write,
@@ -99,6 +101,10 @@ mod imp {
                 rss_bytes: m.working_set_bytes,
             })
             .unwrap_or_default()
+    }
+
+    pub fn release_unused_memory() {
+        mac_release_mem();
     }
 
     pub fn sync_pause_hotkey(spec: &str) -> Result<(), String> {
@@ -263,6 +269,8 @@ mod imp {
             })
             .unwrap_or_default()
     }
+
+    pub fn release_unused_memory() {}
 
     pub fn sync_pause_hotkey(spec: &str) -> Result<(), String> {
         win_sync_hotkey(spec)
@@ -442,6 +450,7 @@ mod imp {
     pub fn query_memory() -> MemoryInfo {
         MemoryInfo::default()
     }
+    pub fn release_unused_memory() {}
     pub fn sync_pause_hotkey(_spec: &str) -> Result<(), String> {
         Ok(())
     }
@@ -491,6 +500,6 @@ mod imp {
 
 pub use imp::{
     NativeDaemonHost, OsCredentialStore, close_sibling_ui, launch_ui, notify_sync_state_changed,
-    open_folder, query_memory, read_clipboard, request_quit, send_ipc, show_info, start_ipc_server,
-    sync_pause_hotkey, try_acquire_single_instance, write_clipboard,
+    open_folder, query_memory, read_clipboard, release_unused_memory, request_quit, send_ipc,
+    show_info, start_ipc_server, sync_pause_hotkey, try_acquire_single_instance, write_clipboard,
 };
