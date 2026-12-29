@@ -66,12 +66,25 @@ impl MasterKey {
         let mut bytes = [0u8; MASTER_KEY_LEN];
         {
             let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-            argon2
-                .hash_password_into(passphrase.expose().as_bytes(), salt, &mut bytes)
-                .map_err(|e| CryptoError::KdfFailed(e.to_string()))?;
+            #[cfg(target_os = "macos")]
+            {
+                let mut blocks = MmapArgon2Blocks::allocate(argon2.params().block_count())?;
+                argon2
+                    .hash_password_into_with_memory(
+                        passphrase.expose().as_bytes(),
+                        salt,
+                        &mut bytes,
+                        blocks.as_mut_slice(),
+                    )
+                    .map_err(|e| CryptoError::KdfFailed(e.to_string()))?;
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                argon2
+                    .hash_password_into(passphrase.expose().as_bytes(), salt, &mut bytes)
+                    .map_err(|e| CryptoError::KdfFailed(e.to_string()))?;
+            }
         }
-        // Argon2id 派生过程瞬时分配 64 MiB 工作内存，结束瞬间主动归还空闲堆页给操作系统，避免常驻内存虚高
-        release_kdf_scratch_memory();
 
         let fingerprint = compute_key_fingerprint(&bytes);
         Ok(Self { bytes, fingerprint })
@@ -88,20 +101,80 @@ impl MasterKey {
 }
 
 #[cfg(target_os = "macos")]
-fn release_kdf_scratch_memory() {
-    use std::ffi::c_void;
+struct MmapArgon2Blocks {
+    ptr: *mut argon2::Block,
+    block_count: usize,
+    byte_len: usize,
+}
 
-    unsafe extern "C" {
-        fn malloc_zone_pressure_relief(zone: *mut c_void, goal: usize) -> usize;
+#[cfg(target_os = "macos")]
+impl MmapArgon2Blocks {
+    fn allocate(block_count: usize) -> Result<Self, CryptoError> {
+        use std::ffi::c_void;
+
+        const PROT_READ: i32 = 0x01;
+        const PROT_WRITE: i32 = 0x02;
+        const MAP_PRIVATE: i32 = 0x0002;
+        const MAP_ANON: i32 = 0x1000;
+
+        unsafe extern "C" {
+            fn mmap(
+                addr: *mut c_void,
+                len: usize,
+                prot: i32,
+                flags: i32,
+                fd: i32,
+                offset: i64,
+            ) -> *mut c_void;
+        }
+
+        let byte_len = block_count
+            .checked_mul(std::mem::size_of::<argon2::Block>())
+            .ok_or_else(|| CryptoError::KdfFailed("Argon2id 工作内存大小溢出".to_owned()))?;
+        // SAFETY: 向内核申请匿名零初始化可读可写内存页（16 KiB 页对齐，完全满足 Block 64 字节对齐要求）。
+        let raw = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                byte_len,
+                PROT_READ | PROT_WRITE,
+                MAP_PRIVATE | MAP_ANON,
+                -1,
+                0,
+            )
+        };
+        if raw.is_null() || raw == (!0usize as *mut c_void) {
+            return Err(CryptoError::KdfFailed(
+                "向操作系统申请 Argon2id 匿名工作内存失败".to_owned(),
+            ));
+        }
+        Ok(Self {
+            ptr: raw.cast::<argon2::Block>(),
+            block_count,
+            byte_len,
+        })
     }
-    // SAFETY: macOS <malloc/malloc.h> 规定 zone=NULL, goal=0 表示尽力释放全部区域的可回收空闲页。
-    unsafe {
-        let _ = malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+
+    fn as_mut_slice(&mut self) -> &mut [argon2::Block] {
+        // SAFETY: mmap 已映射 byte_len 字节全零有效内存，Block 全零合法且页对齐满足 64 字节对齐。
+        unsafe { std::slice::from_raw_parts_mut(self.ptr, self.block_count) }
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn release_kdf_scratch_memory() {}
+#[cfg(target_os = "macos")]
+impl Drop for MmapArgon2Blocks {
+    fn drop(&mut self) {
+        use std::ffi::c_void;
+
+        unsafe extern "C" {
+            fn munmap(addr: *mut c_void, len: usize) -> i32;
+        }
+        // SAFETY: 先清零 KDF 中间块，再通过 munmap 立即归还内核，彻底避免 macOS Malloc Large 空池滞留 64 MiB。
+        unsafe {
+            std::slice::from_raw_parts_mut(self.ptr.cast::<u8>(), self.byte_len).zeroize();
+            let _ = munmap(self.ptr.cast::<c_void>(), self.byte_len);
+        }
+    }
+}
 
 impl fmt::Debug for MasterKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -579,5 +652,28 @@ mod tests {
         let dec = decrypt_envelope(&key, &pkg.meta, Some(blob)).expect("decrypt blob");
         assert_eq!(dec.payload, payload);
         assert_eq!(dec.source_device_name, "Lufe-PC");
+    }
+
+    #[test]
+    fn master_key_derive_matches_standard_argon2_reference_output() {
+        let salt = [0x42u8; KDF_SALT_LEN];
+        let pass = SecretString::new("cross-platform-compat-test");
+        let derived = MasterKey::derive(&pass, &salt).expect("derive");
+
+        let params = Params::new(
+            ARGON2_M_COST_KIB,
+            ARGON2_T_COST,
+            ARGON2_P_COST,
+            Some(MASTER_KEY_LEN),
+        )
+        .unwrap();
+        let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+        let mut expected = [0u8; MASTER_KEY_LEN];
+        argon2
+            .hash_password_into(pass.expose().as_bytes(), &salt, &mut expected)
+            .unwrap();
+
+        assert_eq!(derived.as_bytes(), &expected);
+        assert_eq!(derived.fingerprint(), compute_key_fingerprint(&expected));
     }
 }
