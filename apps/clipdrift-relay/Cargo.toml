@@ -1,0 +1,18 @@
+[package]
+name = "clipdrift-relay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+axum.workspace = true
+clipdrift-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+clipdrift-crypto.workspace = true
+clipdrift-transport.workspace = true

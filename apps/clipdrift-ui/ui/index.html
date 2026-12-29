@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-accent="teal">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClipDrift 设置中心</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧紧凑导航栏 -->
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand-block">
+        <!-- 方案 A「流光叠卡」原生矢量标识 -->
+        <svg class="brand-logo" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="sb-bg" x1="28" y1="20" x2="224" y2="236" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0A1426"/>
+              <stop offset="52%" stop-color="#0F2942"/>
+              <stop offset="100%" stop-color="#0B3B49"/>
+            </linearGradient>
+            <linearGradient id="sb-clip" x1="120" y1="46" x2="172" y2="66" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#2DD4BF"/>
+              <stop offset="100%" stop-color="#0284C7"/>
+            </linearGradient>
+            <linearGradient id="sb-ribbon" x1="38" y1="184" x2="218" y2="88" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.25"/>
+              <stop offset="45%" stop-color="#2DD4BF"/>
+              <stop offset="100%" stop-color="#7DD3FC"/>
+            </linearGradient>
+          </defs>
+          <path d="M128 16C188 16 208 16 224 32C240 48 240 68 240 128C240 188 240 208 224 224C208 240 188 240 128 240C68 240 48 240 32 224C16 208 16 188 16 128C16 68 16 48 32 32C48 16 68 16 128 16Z" fill="url(#sb-bg)"/>
+          <g transform="rotate(-10 102 134)">
+            <rect x="54" y="74" width="96" height="118" rx="22" fill="#38BDF8" fill-opacity="0.2" stroke="#7DD3FC" stroke-opacity="0.4" stroke-width="4"/>
+          </g>
+          <g transform="rotate(5 146 122)">
+            <rect x="94" y="58" width="104" height="128" rx="23" fill="#FFFFFF"/>
+            <rect x="123" y="49" width="46" height="18" rx="9" fill="url(#sb-clip)"/>
+            <rect x="114" y="88" width="46" height="9" rx="4.5" fill="#0F172A" fill-opacity="0.18"/>
+            <rect x="114" y="106" width="64" height="9" rx="4.5" fill="#0F172A" fill-opacity="0.12"/>
+            <rect x="114" y="124" width="64" height="40" rx="10" fill="#0284C7" fill-opacity="0.15"/>
+          </g>
+          <path d="M42 178C78 184 114 166 148 138C174 116 194 98 218 92" stroke="url(#sb-ribbon)" stroke-width="13" stroke-linecap="round"/>
+          <path d="M206 60L209.5 69.5L219 73L209.5 76.5L206 86L202.5 76.5L193 73L202.5 69.5L206 60Z" fill="#A5F3FC"/>
+        </svg>
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <span class="brand-name">ClipDrift</span>
+            <span id="app-version" class="version-pill">v0.2.0</span>
+          </div>
+          <span class="brand-sub">最新一条 · 加密漂移</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" role="tablist">
+        <button type="button" class="nav-item active" data-tab="channel" role="tab" aria-selected="true">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M4 7h12M12 4l4 3-4 3M16 13H4m4-3-4 3 4 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>同步通道</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="security" role="tab" aria-selected="false">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M10 2.75 4.25 5.2v4.35c0 3.85 2.45 6.95 5.75 7.95 3.3-1 5.75-4.1 5.75-7.95V5.2L10 2.75Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.75 10.1 9.3 11.65l3.1-3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>加密与隐私</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="diagnostics" role="tab" aria-selected="false">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M2.75 10h3.1l1.8-4.5 2.9 9 2.1-4.5h4.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>诊断与日志</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="general" role="tab" aria-selected="false">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.6"/><path d="M10 3.2v1.6m0 10.4v1.6M3.2 10h1.6m10.4 0h1.6m-11.8-4.8 1.15 1.15m7.7 7.7 1.15 1.15m0-10-1.15 1.15m-7.7 7.7L5 14.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span>通用设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="zero-mem-hint">
+          <span>关闭此窗口即释放为 0 MB，由系统托盘静默接管同步</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右侧主工作区 -->
+    <div class="workspace">
+      <!-- 顶部单行守护实时状态条（与正文共享 760px 右锚线） -->
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="daemon-pill-wrap">
+            <span id="daemon-status-text" class="daemon-status-text">正在读取守护状态...</span>
+            <span id="daemon-mem-badge" class="mono-badge hidden"></span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" id="btn-start-daemon" class="btn btn-sm btn-primary hidden">启动后台守护</button>
+            <button type="button" id="btn-pull-now" class="btn btn-sm btn-outline">立即拉取</button>
+            <button type="button" id="btn-toggle-pause" class="btn btn-sm btn-outline">暂停同步</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="content-scroll">
+        <!-- ==================== Tab 1: 同步通道 ==================== -->
+        <section id="view-channel" class="tab-view active" role="tabpanel">
+          <div id="onboarding-banner" class="onboarding-surface hidden">
+            <div class="onboarding-head">
+              <span class="step-tag">首次快速启用</span>
+              <span class="onboarding-title">两步打通跨端剪贴板：选择同步通道并设一个多机相同的加密口令</span>
+            </div>
+            <p class="onboarding-desc">
+              只同步当前最新一条纯文本与 PNG 图片，不囤积历史记录，可与 Kitty Tools / Raycast 无缝并存。
+            </p>
+          </div>
+
+          <div class="section-header">
+            <div>
+              <h1 class="page-title">同步通道</h1>
+              <p class="page-desc">同一时刻从两种加密传输方式中二选一，所有内容离开本机前均已端到端加密。</p>
+            </div>
+          </div>
+
+          <!-- 二选一通道模式切换器（带非颜色单选对勾指示符） -->
+          <div class="mode-selector" role="radiogroup" aria-label="选择同步通道模式">
+            <button type="button" class="mode-card" data-mode="webdav" role="radio" aria-checked="true">
+              <div class="mode-card-top">
+                <span class="mode-title-wrap">
+                  <span class="radio-mark" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2 5 8.6 9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </span>
+                  <span class="mode-title">WebDAV 网盘轮询</span>
+                </span>
+                <span class="mode-tag">免自建服务器</span>
+              </div>
+              <p class="mode-desc">复用坚果云、Alist、Nextcloud 或自建 NAS 目录，支持 ETag 零流量探测与限流退避。</p>
+            </button>
+
+            <button type="button" class="mode-card" data-mode="relay" role="radio" aria-checked="false">
+              <div class="mode-card-top">
+                <span class="mode-title-wrap">
+                  <span class="radio-mark" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2 5 8.6 9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </span>
+                  <span class="mode-title">自建中继 Relay</span>
+                </span>
+                <span class="mode-tag accent">秒级实时推送</span>
+              </div>
+              <p class="mode-desc">连接单文件零数据库的 clipdrift-relay，WebSocket 长连接毫秒级送达、零无效轮询。</p>
+            </button>
+          </div>
+
+          <!-- WebDAV 表单面板 -->
+          <div id="panel-webdav" class="surface-block form-stack mode-panel">
+            <div class="field-grid">
+              <div class="field full">
+                <label for="webdav-url">WebDAV 同步目录地址</label>
+                <input id="webdav-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://dav.jianguoyun.com/dav/ClipDrift/" />
+                <span class="field-hint">建议新建专用空文件夹；出于凭据安全禁止跨主机重定向，请填写最终直连地址。</span>
+              </div>
+
+              <div class="field">
+                <label for="webdav-username">登录账号 / 用户名</label>
+                <input id="webdav-username" type="text" autocomplete="off" spellcheck="false" placeholder="name@example.com" />
+              </div>
+
+              <div class="field">
+                <label for="webdav-poll-secs">探测轮询间隔</label>
+                <select id="webdav-poll-secs">
+                  <option value="3">每 3 秒（自建局域网 NAS / Alist）</option>
+                  <option value="5">每 5 秒（默认均衡）</option>
+                  <option value="10">每 10 秒（推荐坚果云等公共网盘）</option>
+                  <option value="30">每 30 秒（省流低频）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="secret-box">
+              <div id="webdav-secret-saved" class="secret-saved-bar hidden">
+                <div class="secret-saved-info">
+                  <span class="saved-badge">已加密保存</span>
+                  <span>WebDAV 应用密码已安全托管于系统凭据库</span>
+                </div>
+                <button type="button" id="btn-edit-webdav-secret" class="btn btn-sm btn-outline">更换密码</button>
+              </div>
+              <div id="webdav-secret-editor" class="field">
+                <label for="webdav-password">WebDAV 应用专用密码</label>
+                <input id="webdav-password" type="password" autocomplete="new-password" placeholder="输入密码（仅存入操作系统钥匙串/凭据库，绝不写入配置文件）" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Relay 表单面板 -->
+          <div id="panel-relay" class="surface-block form-stack mode-panel hidden">
+            <div class="field-grid">
+              <div class="field">
+                <label for="relay-url">自建中继服务地址</label>
+                <input id="relay-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://relay.lan.internal:8443 或 http://192.168.1.10:8787" />
+              </div>
+
+              <div class="field">
+                <label for="relay-room">房间标识（Room ID）</label>
+                <input id="relay-room" type="text" autocomplete="off" spellcheck="false" placeholder="main" />
+              </div>
+            </div>
+
+            <div class="secret-box">
+              <div id="relay-secret-saved" class="secret-saved-bar hidden">
+                <div class="secret-saved-info">
+                  <span class="saved-badge">已加密保存</span>
+                  <span>Relay 访问令牌已安全托管于系统凭据库</span>
+                </div>
+                <button type="button" id="btn-edit-relay-secret" class="btn btn-sm btn-outline">更换令牌</button>
+              </div>
+              <div id="relay-secret-editor" class="field">
+                <label for="relay-token">Relay 访问令牌（Bearer Token）</label>
+                <input id="relay-token" type="password" autocomplete="new-password" placeholder="与服务端 CLIPDRIFT_TOKEN 一致的访问令牌" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 首次引导快捷口令区 -->
+          <div id="quick-passphrase-block" class="surface-block form-stack hidden">
+            <div class="quick-pass-row">
+              <div class="field grow">
+                <label for="onboard-passphrase">端到端加密同步口令（多台设备输入相同口令）</label>
+                <input id="onboard-passphrase" type="password" autocomplete="new-password" placeholder="设置高强度同步口令，网盘与中继服务器均无法解密" />
+              </div>
+              <div class="fp-preview-mini">
+                <span class="fp-caption">实时核对指纹</span>
+                <code id="onboard-fp-badge" class="fp-code">----</code>
+              </div>
+            </div>
+          </div>
+
+          <div id="channel-feedback" class="feedback-banner hidden" role="status"></div>
+
+          <div class="action-bar">
+            <button type="button" id="btn-test-channel" class="btn btn-secondary">测试连接</button>
+            <button type="button" id="btn-save-channel" class="btn btn-primary">保存通道并生效</button>
+          </div>
+        </section>
+
+        <!-- ==================== Tab 2: 加密与隐私 ==================== -->
+        <section id="view-security" class="tab-view hidden" role="tabpanel">
+          <div class="section-header">
+            <div>
+              <h1 class="page-title">端到端加密与隐私护栏</h1>
+              <p class="page-desc">采用 XChaCha20-Poly1305 本地加密，并自动跳过 1Password 等密码管理器的敏感剪贴板标记。</p>
+            </div>
+          </div>
+
+          <!-- 主角：8 位口令核对短指纹与口令托管（精简无套娃聚焦面块） -->
+          <div class="focus-block form-stack">
+            <div class="fingerprint-hero">
+              <div>
+                <div class="block-title">端到端加密口令核对指纹</div>
+                <p class="block-sub">请确认你的 Windows 与 Mac 显示相同的 8 位短指纹，代表双端口令 100% 一致。</p>
+              </div>
+              <code id="sec-fp-badge" class="fp-code large">未设置口令</code>
+            </div>
+
+            <div class="secret-box">
+              <div id="passphrase-saved" class="secret-inline-row hidden">
+                <div class="secret-saved-info">
+                  <span class="saved-badge">E2EE 已启用</span>
+                  <span>同步口令已存入系统凭据库（Argon2id 64 MiB 派生）</span>
+                </div>
+                <button type="button" id="btn-edit-passphrase" class="btn btn-sm btn-outline">更换同步口令</button>
+              </div>
+              <div id="passphrase-editor" class="field">
+                <label for="sec-passphrase">设置 / 更换端到端加密口令</label>
+                <input id="sec-passphrase" type="password" autocomplete="new-password" placeholder="输入新的同步口令（输入时右上角实时预览新指纹）" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 体积上限、快捷键与应用黑名单（三列紧凑排布，确保 980×680 默认窗口首屏直达保存按钮） -->
+          <div class="surface-block form-stack">
+            <div class="block-title">体积护栏与排除规则</div>
+            <div class="field-grid three-cols">
+              <div class="field">
+                <label for="max-text-kib">纯文本上限（KiB）</label>
+                <input id="max-text-kib" type="number" min="16" max="4096" step="16" />
+                <span class="field-hint">默认 256 KiB</span>
+              </div>
+
+              <div class="field">
+                <label for="max-image-mib">PNG 图片上限（MiB）</label>
+                <input id="max-image-mib" type="number" min="1" max="50" step="1" />
+                <span class="field-hint">默认 10 MiB，写完即释</span>
+              </div>
+
+              <div class="field">
+                <label for="pause-hotkey">暂停/恢复快捷键（可选）</label>
+                <input id="pause-hotkey" type="text" autocomplete="off" spellcheck="false" placeholder="如 CmdOrCtrl+Shift+P" />
+                <span class="field-hint">系统托管免辅助权限</span>
+              </div>
+
+              <div class="field full">
+                <label for="excluded-apps">按应用排除上传（每行一个进程名或 macOS Bundle ID）</label>
+                <textarea id="excluded-apps" rows="2" spellcheck="false" placeholder="例如：KeePassXC.exe 或 com.1password.1password"></textarea>
+                <span class="field-hint">除自定义清单外，操作系统原生密码管理器敏感标记已默认强制跳过。</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="security-feedback" class="feedback-banner hidden" role="status"></div>
+
+          <div class="action-bar">
+            <button type="button" id="btn-save-security" class="btn btn-primary">保存加密与隐私护栏</button>
+          </div>
+        </section>
+
+        <!-- ==================== Tab 3: 诊断与日志 ==================== -->
+        <section id="view-diagnostics" class="tab-view hidden" role="tabpanel">
+          <div class="section-header">
+            <div>
+              <h1 class="page-title">诊断与日志</h1>
+              <p class="page-desc">日志与诊断快照已强制脱敏所有密码、令牌、个人路径与剪贴板正文，可直接粘贴提交 Issue。</p>
+            </div>
+          </div>
+
+          <!-- 顶部一体式聚焦舱：实时状态/常驻内存快照 + 排障双主按钮 -->
+          <div class="focus-block diag-hero-block">
+            <div class="metrics-strip">
+              <div class="metric-tile">
+                <span class="metric-label">后台守护状态</span>
+                <strong id="diag-health" class="metric-value">--</strong>
+                <span id="diag-pid" class="metric-sub">PID --</span>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">守护常驻内存</span>
+                <strong id="diag-memory" class="metric-value mono">--</strong>
+                <span class="metric-sub">目标 &lt; 6.0 MiB · 零 WebView</span>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">口令核对短指纹</span>
+                <strong id="diag-fingerprint" class="metric-value mono">--</strong>
+                <span id="diag-mode" class="metric-sub">--</span>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">滚动日志占用</span>
+                <strong id="diag-log-size" class="metric-value mono">0.0 KB</strong>
+                <span class="metric-sub">上限 2 MB × 2（封顶 4 MB）</span>
+              </div>
+            </div>
+
+            <div class="diag-toolbar">
+              <div class="diag-path-info">
+                <span class="path-caption">日志位置：</span>
+                <code id="diag-logs-path" class="path-code">~/Library/Application Support/ClipDrift/logs</code>
+              </div>
+              <div class="diag-btn-group">
+                <button type="button" id="btn-copy-diag" class="btn btn-primary">一键复制诊断信息</button>
+                <button type="button" id="btn-open-logs" class="btn btn-secondary">打开日志文件夹</button>
+                <button type="button" id="btn-refresh-diag" class="btn btn-sm btn-outline" title="刷新实时内存与日志">刷新</button>
+                <button type="button" id="btn-clear-logs" class="btn btn-sm btn-danger-outline">清空日志</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="diag-feedback" class="feedback-banner hidden" role="status"></div>
+
+          <!-- 下方：最近 20 条脱敏同步事件 + 持久化滚动日志 -->
+          <div class="diag-lower-grid">
+            <div class="surface-block log-panel">
+              <div class="panel-head">
+                <span class="block-title">最近脱敏同步动态（最多 20 条）</span>
+                <span class="muted-note">不含剪贴板正文</span>
+              </div>
+              <div id="recent-events-list" class="events-list"></div>
+            </div>
+
+            <div class="log-panel">
+              <div class="panel-head">
+                <span class="block-title">滚动诊断日志（最新在前）</span>
+                <div class="filter-pills">
+                  <button type="button" class="pill-btn active" data-log-filter="all">全部</button>
+                  <button type="button" class="pill-btn" data-log-filter="warn">仅告警/错误</button>
+                </div>
+              </div>
+              <div id="rolling-logs-box" class="logs-viewer"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== Tab 4: 通用设置 ==================== -->
+        <section id="view-general" class="tab-view hidden" role="tabpanel">
+          <div class="section-header">
+            <div>
+              <h1 class="page-title">通用与外观</h1>
+              <p class="page-desc">定制本机识别名称、开机静默自启以及设置中心与 Windows 托盘浮窗的外观主题。</p>
+            </div>
+          </div>
+
+          <div class="surface-block form-stack">
+            <div class="field-grid">
+              <div class="field">
+                <label for="device-name">本机设备显示名称（加密在信封内部）</label>
+                <input id="device-name" type="text" autocomplete="off" spellcheck="false" placeholder="例如 Lufe-MacBook 或 Office-PC" />
+                <span class="field-hint">仅对拥有相同同步口令的设备可见，不暴露在公网明文头中。</span>
+              </div>
+
+              <div class="field">
+                <label>本机设备唯一 ID</label>
+                <div id="device-id-readonly" class="readonly-mono">dev-...</div>
+              </div>
+            </div>
+
+            <label class="switch-row" for="autostart-toggle">
+              <div>
+                <div class="switch-title">登录系统时静默启动后台守护</div>
+                <div class="switch-desc">仅在后台启动极轻守护进程 clipdriftd，绝不弹出此设置窗口。</div>
+              </div>
+              <input id="autostart-toggle" type="checkbox" class="native-switch" />
+            </label>
+          </div>
+
+          <div class="surface-block form-stack">
+            <div class="block-title">界面与托盘菜单外观</div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="theme-select">明暗模式</label>
+                <select id="theme-select">
+                  <option value="system">跟随操作系统</option>
+                  <option value="light">明亮纯白</option>
+                  <option value="dark">深海沉静</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label>主题强调色</label>
+                <div id="accent-picker" class="accent-swatches" role="radiogroup" aria-label="强调色">
+                  <button type="button" class="swatch active" data-accent="teal" title="流光青（默认）"><span style="background:#0f766e"></span></button>
+                  <button type="button" class="swatch" data-accent="blue" title="晴空蓝"><span style="background:#0369a1"></span></button>
+                  <button type="button" class="swatch" data-accent="indigo" title="电光靛"><span style="background:#4338ca"></span></button>
+                  <button type="button" class="swatch" data-accent="amber" title="琥珀橙"><span style="background:#b45309"></span></button>
+                  <button type="button" class="swatch" data-accent="slate" title="极简岩灰"><span style="background:#334155"></span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="general-feedback" class="feedback-banner hidden" role="status"></div>
+
+          <div class="action-bar">
+            <button type="button" id="btn-save-general" class="btn btn-primary">保存通用设置</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

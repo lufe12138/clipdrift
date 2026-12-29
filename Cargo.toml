@@ -1,0 +1,133 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/clipdrift-core",
+    "crates/clipdrift-crypto",
+    "crates/clipdrift-transport",
+    "crates/clipdrift-platform-win",
+    "crates/clipdrift-platform-mac",
+    "apps/clipdrift-relay",
+    "apps/clipdriftd",
+    "apps/clipdrift-ui",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.92"
+license-file = "LICENSE"
+repository = "https://github.com/lufe/clipdrift"
+
+[workspace.dependencies]
+clipdrift-core = { path = "crates/clipdrift-core" }
+clipdrift-crypto = { path = "crates/clipdrift-crypto" }
+clipdrift-transport = { path = "crates/clipdrift-transport" }
+clipdrift-platform-win = { path = "crates/clipdrift-platform-win" }
+clipdrift-platform-mac = { path = "crates/clipdrift-platform-mac" }
+
+argon2 = { version = "0.6.0", features = ["zeroize"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+base64 = "0.23.1"
+block2 = "0.6.2"
+chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
+dispatch2 = "0.3.1"
+getrandom = "0.4.4"
+http = "1.6.0"
+native-tls = "0.2.18"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSAlert",
+    "NSApplication",
+    "NSBitmapImageRep",
+    "NSButton",
+    "NSControl",
+    "NSEvent",
+    "NSGraphics",
+    "NSImage",
+    "NSImageRep",
+    "NSMenu",
+    "NSMenuItem",
+    "NSPasteboard",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSStatusBar",
+    "NSStatusBarButton",
+    "NSStatusItem",
+    "NSView",
+    "NSWorkspace",
+    "bitflags",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSData",
+    "NSDictionary",
+    "NSDistributedNotificationCenter",
+    "NSError",
+    "NSFileManager",
+    "NSGeometry",
+    "NSNotification",
+    "NSObject",
+    "NSOperation",
+    "NSRunLoop",
+    "NSString",
+    "NSTimer",
+    "NSURL",
+    "NSUserDefaults",
+    "block2",
+] }
+png = "0.18.1"
+security-framework = "3.7.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tao = "0.38.0"
+thiserror = "2.0.24"
+tokio = { version = "1.55.1", default-features = false, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake", "native-tls", "url"] }
+ureq = { version = "3.6.1", default-features = false, features = ["gzip", "json", "native-tls", "socks-proxy"] }
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Credentials",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.101.0"
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security_Credentials",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+wry = "0.58.2"
+zeroize = { version = "1.9.2", features = ["derive"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

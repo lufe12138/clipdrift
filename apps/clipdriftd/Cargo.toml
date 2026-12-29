@@ -1,0 +1,19 @@
+[package]
+name = "clipdriftd"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+clipdrift-core.workspace = true
+clipdrift-crypto.workspace = true
+clipdrift-transport.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+clipdrift-platform-win.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+clipdrift-platform-mac.workspace = true
