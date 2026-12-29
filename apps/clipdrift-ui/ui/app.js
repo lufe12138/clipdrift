@@ -52,7 +52,7 @@
   // 3) 测试或保存失败绝不清空用户输入，仅在保存成功后清空敏感密码/口令框。
   const state = {
     activeTab: "channel",
-    version: "0.3.1",
+    version: "0.3.2",
     platform: "macos",
     systemDark: false,
     autostart: false,
@@ -1015,7 +1015,7 @@
     const mockReport = [
       "### ClipDrift 脱敏诊断快照",
       "",
-      "- **版本 / 平台**：`v0.3.1` (`macos/aarch64`)",
+      "- **版本 / 平台**：`v0.3.2` (`macos/aarch64`)",
       "- **后台守护状态**：在线 (`PID 4821` · `Relay 实时在线` · 常驻内存 `3.12 MiB`)",
       "- **同步模式**：`Relay`（端点：`https://relay.lan.internal:8443`，轮询/心跳：`30s`）",
       "- **端到端加密口令**：已就绪（核对短指纹：`A7F3-9C12`）",
@@ -1024,7 +1024,7 @@
 
     if (action === "bootstrap") {
       return Promise.resolve({
-        version: "0.3.1",
+        version: "0.3.2",
         platform: "macos",
         arch: "aarch64",
         initial_tab: "channel",
@@ -1077,7 +1077,7 @@
         diagnostics: {
           daemon_online: true,
           daemon: {
-            version: "0.3.1",
+            version: "0.3.2",
             pid: 4821,
             mode: "relay",
             health: "connected",
@@ -1112,7 +1112,7 @@
           log_lines: [
             "[2026-12-29 08:52:10] [INFO] [clipdriftd] Relay 长连接已建立",
             "[2026-12-29 08:51:04] [INFO] [clipdriftd] 检测到系统敏感标记（org.nspasteboard.ConcealedType），已跳过上传",
-            "[2026-12-29 08:50:00] [INFO] [clipdriftd] 后台守护启动 v0.3.1 (macos/aarch64, mode=Relay)",
+            "[2026-12-29 08:50:00] [INFO] [clipdriftd] 后台守护启动 v0.3.2 (macos/aarch64, mode=Relay)",
           ],
           report_markdown: mockReport,
         },
@@ -1132,7 +1132,7 @@
         last_check_unix_secs: Math.floor(Date.now() / 1000),
         result: {
           current_version: state.version,
-          latest_version: "0.3.1",
+          latest_version: "0.3.2",
           tag: "v0.3.1",
           update_available: true,
           published_at: "2026-12-29T10:00:00Z",

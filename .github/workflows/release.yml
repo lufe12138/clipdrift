@@ -268,7 +268,7 @@ jobs:
               "version": app_version,
               "tag": tag_name,
               "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "notes": f"ClipDrift {tag_name}：优化 macOS 后台守护空闲堆页主动回收并收紧菜单栏自动释放池，清晰化诊断内存口径，并精简界面文案聚焦产品自身体验。",
+              "notes": f"ClipDrift {tag_name}：macOS 改用系统 /usr/bin/security 读写登录钥匙串，彻底消除前后台互读与升级后反复弹系统密码框；Argon2id 密钥派生改用 mmap/munmap 匿名内存，彻底根治启动后 64 MiB Malloc Large 空池滞留。",
               "release_url": f"https://github.com/{repo}/releases/tag/{tag_name}",
               "windows_x86_64": {
                   "installer_url": f"{release_base}/ClipDrift-Setup-x86_64.exe",

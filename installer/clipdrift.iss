@@ -1,7 +1,7 @@
 ﻿; ClipDrift Windows 安装向导脚本（Inno Setup 6，免管理员权限安装到当前用户目录，强制保留 UTF-8 BOM）
 
 #ifndef AppVersion
-  #define AppVersion "0.3.1"
+  #define AppVersion "0.3.2"
 #endif
 
 #ifndef DistDir
